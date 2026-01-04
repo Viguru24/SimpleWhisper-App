@@ -75,7 +75,7 @@ export default function BigRecorder({ isRecording, toggleRecording, openSettings
                     </motion.h1>
                     <p>
                         {isRecording
-                            ? 'SimpleWhisper is converting your speech...'
+                            ? 'CosmoWhisper is converting your speech...'
                             : `Press ${globalHotkey} or click the mic to start.`}
                     </p>
                 </div>

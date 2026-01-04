@@ -7,10 +7,10 @@ import { Code, Stethoscope, Scale, Briefcase, Camera, GraduationCap, CheckCircle
 const useCaseData: Record<string, any> = {
     developers: {
         icon: <Code size={48} />,
-        title: "SimpleWhisper for Developers",
+        title: "CosmoWhisper for Developers",
         color: "#3b82f6",
         subtitle: "Stop typing documentation. Start speaking it.",
-        heroDesc: "The ultimate companion for the modern engineer. Whether you're talking to a coding agent like Cursor or drafting a complex technical design doc, SimpleWhisper keeps up with your technical terminology.",
+        heroDesc: "The ultimate companion for the modern engineer. Whether you're talking to a coding agent like Cursor or drafting a complex technical design doc, CosmoWhisper keeps up with your technical terminology.",
         benefits: [
             "Dictate code comments and JSDoc instantly",
             "Draft commit messages without leaving your editor",
@@ -20,7 +20,7 @@ const useCaseData: Record<string, any> = {
     },
     medical: {
         icon: <Stethoscope size={48} />,
-        title: "SimpleWhisper for Medical Professionals",
+        title: "CosmoWhisper for Medical Professionals",
         color: "#10b981",
         subtitle: "Focus on patients, not paperwork.",
         heroDesc: "Built with specialized medical vocabulary support in our Medical Tier. Document patient encounters 3x faster than traditional typing, with privacy that meets healthcare standards.",
@@ -33,10 +33,10 @@ const useCaseData: Record<string, any> = {
     },
     legal: {
         icon: <Scale size={48} />,
-        title: "SimpleWhisper for Legal Experts",
+        title: "CosmoWhisper for Legal Experts",
         color: "#f59e0b",
         subtitle: "Precision dictation for the legal mind.",
-        heroDesc: "Drafting briefs, motions, and correspondence requires absolute precision. SimpleWhisper provides the accuracy and speed needed for a fast-paced legal practice.",
+        heroDesc: "Drafting briefs, motions, and correspondence requires absolute precision. CosmoWhisper provides the accuracy and speed needed for a fast-paced legal practice.",
         benefits: [
             "Rapid drafting of complex legal documents",
             "Accurate transcription of citations and jargon",
@@ -46,10 +46,10 @@ const useCaseData: Record<string, any> = {
     },
     managers: {
         icon: <Briefcase size={48} />,
-        title: "SimpleWhisper for CEOs & Managers",
+        title: "CosmoWhisper for CEOs & Managers",
         color: "#8b5cf6",
         subtitle: "Master your inbox with your voice.",
-        heroDesc: "CEOs and entrepreneurs leverage SimpleWhisper for writing emails faster, enabling them to manage communication efficiently and focus on high-level strategy.",
+        heroDesc: "CEOs and entrepreneurs leverage CosmoWhisper for writing emails faster, enabling them to manage communication efficiently and focus on high-level strategy.",
         benefits: [
             "Zero-inbox achieved 4x faster",
             "Draft strategy docs while multi-tasking",
@@ -59,10 +59,10 @@ const useCaseData: Record<string, any> = {
     },
     creators: {
         icon: <Camera size={48} />,
-        title: "SimpleWhisper for Content Creators",
+        title: "CosmoWhisper for Content Creators",
         color: "#ec4899",
         subtitle: "Capture every idea before it fades.",
-        heroDesc: "Creators use SimpleWhisper to talk to themselves—and then turn those thoughts into scripts, blogs, and social posts instantly.",
+        heroDesc: "Creators use CosmoWhisper to talk to themselves—and then turn those thoughts into scripts, blogs, and social posts instantly.",
         benefits: [
             "Scriptwriting at the speed of thought",
             "Instantly transcribe podcast or video outlines",
@@ -72,7 +72,7 @@ const useCaseData: Record<string, any> = {
     },
     writers: {
         icon: <GraduationCap size={48} />,
-        title: "SimpleWhisper for Writers & Students",
+        title: "CosmoWhisper for Writers & Students",
         color: "#6b7280",
         subtitle: "Write your next masterpiece by speaking it.",
         heroDesc: "The bridge between thought and text. Writers find it indispensable for capturing creative flow without the physical strain of typing.",
@@ -143,7 +143,7 @@ export default function UseCaseDetail() {
                     </div>
 
                     <div style={{ textAlign: 'center', padding: '100px 0' }}>
-                        <h2 style={{ fontSize: '2.5rem', marginBottom: '40px' }}>Why switch to <span className="text-gradient">SimpleWhisper?</span></h2>
+                        <h2 style={{ fontSize: '2.5rem', marginBottom: '40px' }}>Why switch to <span className="text-gradient">CosmoWhisper?</span></h2>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '40px' }}>
                             <div>
                                 <h3 style={{ marginBottom: '16px' }}>4x Speed</h3>

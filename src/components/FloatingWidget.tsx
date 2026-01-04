@@ -9,8 +9,12 @@ export default function FloatingWidget() {
     const [isRecording, setIsRecording] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [enableSound, setEnableSound] = useState(true);
+    const enableSoundRef = useRef(true); // Ref for immediate access
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
+    const isRecordingRef = useRef(false); // Immediate source of truth
+    const lastPlayedRef = useRef(0); // Sound debounce
 
     // AUDIO VISUALIZATION STATE
     const [audioLevel, setAudioLevel] = useState(0);
@@ -25,23 +29,34 @@ export default function FloatingWidget() {
 
     // SOUND FEEDBACK
     const playSound = (type: 'on' | 'off') => {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        const now = ctx.currentTime;
-        if (type === 'on') {
-            osc.frequency.setValueAtTime(400, now);
-            osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
-        } else {
-            osc.frequency.setValueAtTime(800, now);
-            osc.frequency.exponentialRampToValueAtTime(400, now + 0.1);
+        const now = Date.now();
+        if (now - lastPlayedRef.current < 300) return; // Debounce sounds (300ms)
+        lastPlayedRef.current = now;
+
+        console.log('[Widget] playSound called. Type:', type, 'Enabled:', enableSoundRef.current);
+        if (!enableSoundRef.current) return;
+
+        try {
+            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            const now = ctx.currentTime;
+            if (type === 'on') {
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+            } else {
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(400, now + 0.1);
+            }
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        } catch (e) {
+            console.error('[Widget] AudioContext Error:', e);
         }
-        gain.gain.setValueAtTime(0.1, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-        osc.start(now);
-        osc.stop(now + 0.1);
     };
 
     const startRecording = async () => {
@@ -102,12 +117,14 @@ export default function FloatingWidget() {
 
             mediaRecorder.start();
             setIsRecording(true);
+            isRecordingRef.current = true;
             playSound('on');
             console.log('[Widget] Recording started.');
         } catch (e: any) {
             console.error('[Widget] Mic Error:', e);
             setError("Mic Error: " + e.message);
             setIsRecording(false);
+            isRecordingRef.current = false;
         }
     };
 
@@ -115,6 +132,7 @@ export default function FloatingWidget() {
         if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
             mediaRecorderRef.current.stop();
             setIsRecording(false);
+            isRecordingRef.current = false;
             playSound('off');
         }
     };
@@ -127,6 +145,27 @@ export default function FloatingWidget() {
             startRecording();
         }
     };
+
+    // Load EnableSound Pref
+    useEffect(() => {
+        (window as any).ipcRenderer.invoke('get-config').then((conf: any) => {
+            if (conf && conf.enableSound !== undefined) {
+                setEnableSound(conf.enableSound);
+            }
+        });
+        const handleConfigUpdate = (_: any, conf: any) => {
+            console.log('[Widget] Config Update Received:', conf);
+            if (conf && conf.enableSound !== undefined) {
+                console.log('[Widget] Setting enableSound to:', conf.enableSound);
+                setEnableSound(conf.enableSound);
+                enableSoundRef.current = conf.enableSound;
+            }
+        };
+        (window as any).ipcRenderer.on('config-updated', handleConfigUpdate);
+        return () => {
+            (window as any).ipcRenderer.off('config-updated', handleConfigUpdate);
+        }
+    }, []);
 
     // IPC Listener for Transcription Error/Success to reset state
     useEffect(() => {
@@ -154,56 +193,53 @@ export default function FloatingWidget() {
     // Also listen for a 'reset-widget' event if we add it
     useEffect(() => {
         const handleState = (_: any, state: boolean) => {
-            // If main process says "stop", we stop
-            if (!state) stopRecording();
+            console.log('[Widget] Received global recording-state sync:', state);
+            setIsRecording(state);
+            // If main process says "stop" globally, and we are recording, stop it
+            if (!state && isRecording) {
+                stopRecording();
+            }
         };
         (window as any).ipcRenderer.on('recording-state', handleState);
         return () => {
             (window as any).ipcRenderer.off('recording-state', handleState);
         }
-    }, []);
+    }, [isRecording]);
 
     // Listen for hotkey toggle
     useEffect(() => {
         const handleToggle = (_: any, forceState?: boolean | string) => {
-            console.log('[Widget] Received toggle-recording IPC, forceState:', forceState, 'isRecording:', isRecording);
+            console.log(`[Widget] Toggle received. Force: ${forceState}, Current Ref: ${isRecordingRef.current}`);
+
+            // Sync Config just in case (ensure enableSound is fresh)
+            (window as any).ipcRenderer.invoke('get-config').then((conf: any) => {
+                if (conf && conf.enableSound !== undefined) {
+                    setEnableSound(conf.enableSound);
+                    enableSoundRef.current = conf.enableSound;
+                }
+            });
 
             if (forceState === 'check-and-start') {
-                // Key DOWN: Start recording if not already
-                if (!isRecording && !isProcessing) {
-                    startRecording();
-                }
+                if (!isRecordingRef.current && !isProcessing) startRecording();
             } else if (forceState === 'quick-tap') {
-                // Key UP after quick tap: If recording, stop it (toggle off)
-                if (isRecording) {
-                    stopRecording();
-                }
-                // If not recording, do nothing (we just started on keydown)
+                if (isRecordingRef.current) stopRecording();
+                else if (!isProcessing) startRecording();
             } else if (forceState === true) {
-                // Force START
-                if (!isRecording && !isProcessing) {
-                    startRecording();
-                }
+                if (!isRecordingRef.current && !isProcessing) startRecording();
             } else if (forceState === false) {
-                // Force STOP (PTT release)
-                if (isRecording) {
-                    stopRecording();
-                }
+                if (isRecordingRef.current) stopRecording();
             } else {
-                // Toggle (F8 and other keys)
                 if (isProcessing) return;
-                if (isRecording) {
-                    stopRecording();
-                } else {
-                    startRecording();
-                }
+                if (isRecordingRef.current) stopRecording();
+                else startRecording();
             }
         };
+
         (window as any).ipcRenderer.on('toggle-recording', handleToggle);
         return () => {
             (window as any).ipcRenderer.off('toggle-recording', handleToggle);
         }
-    }, [isRecording, isProcessing]);
+    }, [isProcessing]);
 
     // Dynamic style based on audio level
     const dynamicShadow = isRecording

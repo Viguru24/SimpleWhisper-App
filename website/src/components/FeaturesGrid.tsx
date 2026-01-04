@@ -46,7 +46,7 @@ export default function FeaturesGrid() {
             <div className="container">
 
                 <div style={{ textAlign: 'center', marginBottom: '60px' }}>
-                    <h2 style={{ fontSize: '2.5rem', marginBottom: '16px' }}>Why <span className="text-gradient">SimpleWhisper?</span></h2>
+                    <h2 style={{ fontSize: '2.5rem', marginBottom: '16px' }}>Why <span className="text-gradient">CosmoWhisper?</span></h2>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '1.1rem', maxWidth: '600px', margin: '0 auto' }}>
                         A complete improved workflow for professionals, developers, and creators.
                     </p>

@@ -11,7 +11,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState('recorder')
   const [isRecording, setIsRecording] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [globalHotkey, setGlobalHotkey] = useState('F2')
+  const [globalHotkey, setGlobalHotkey] = useState('F9')
   const [lastTranscription, setLastTranscription] = useState<string | null>(null)
 
   const urlParams = new URLSearchParams(window.location.search);
@@ -33,17 +33,26 @@ export default function App() {
   useEffect(() => {
     remoteLog('App mounted');
 
-    const handleToggle = (_: any, forceState?: boolean) => {
+    const handleToggle = (_: any, forceState?: boolean | string) => {
       remoteLog(`IPC: toggle-recording received, forceState: ${forceState}`);
-      if (forceState !== undefined) {
-        setIsRecording(forceState)
-      } else {
-        setIsRecording(prev => !prev)
+
+      // Determine if we should start or stop based on forceState or current state
+      if (forceState === 'check-and-start' || forceState === true) {
+        startRecording();
+      } else if (forceState === false) {
+        stopRecording();
+      } else if (forceState === 'quick-tap' || forceState === undefined) {
+        // Toggle logic: we check the REF state to be safe, or just the state
+        setIsRecording(prev => {
+          if (!prev) startRecording();
+          else stopRecording();
+          return !prev;
+        });
       }
     }
 
     const handleState = (_: any, state: boolean) => {
-      remoteLog(`IPC: recording-state -> ${state}`);
+      remoteLog(`IPC: recording-state (sync only) -> ${state}`);
       setIsRecording(state)
     }
 
@@ -66,10 +75,14 @@ export default function App() {
       const storedKey = localStorage.getItem('openai_api_key') || DEFAULT_API_KEY;
       (window as any).ipcRenderer.send('set-api-key', storedKey);
 
-      (window as any).ipcRenderer.on('toggle-recording', handleToggle);
-      (window as any).ipcRenderer.on('recording-state', handleState);
-      (window as any).ipcRenderer.on('transcription-error', handleError);
-      (window as any).ipcRenderer.on('transcription-complete', handleComplete);
+      // ONLY register recording handlers if we are NOT in widget mode
+      // Widget mode handles its own recording in FloatingWidget.tsx
+      if (mode !== 'widget') {
+        (window as any).ipcRenderer.on('toggle-recording', handleToggle);
+        (window as any).ipcRenderer.on('recording-state', handleState);
+        (window as any).ipcRenderer.on('transcription-error', handleError);
+        (window as any).ipcRenderer.on('transcription-complete', handleComplete);
+      }
 
       // Fetch Config
       (window as any).ipcRenderer.invoke('get-config').then((data: any) => {
@@ -86,23 +99,20 @@ export default function App() {
 
     return () => {
       try {
-        (window as any).ipcRenderer.off('toggle-recording', handleToggle);
-        (window as any).ipcRenderer.off('recording-state', handleState);
-        (window as any).ipcRenderer.off('transcription-error', handleError);
-        (window as any).ipcRenderer.off('transcription-complete', handleComplete);
+        if (mode !== 'widget') {
+          (window as any).ipcRenderer.off('toggle-recording', handleToggle);
+          (window as any).ipcRenderer.off('recording-state', handleState);
+          (window as any).ipcRenderer.off('transcription-error', handleError);
+          (window as any).ipcRenderer.off('transcription-complete', handleComplete);
+        }
         (window as any).ipcRenderer.off('hotkey-updated', handleHotkeyUpdate);
       } catch (e) { }
     }
   }, [])
 
+  // The recording trigger is now handled directly by handleToggle to avoid double-triggers from state sync
   useEffect(() => {
     if (mode === 'widget') return;
-
-    if (isRecording) {
-      startRecording()
-    } else {
-      stopRecording()
-    }
   }, [isRecording])
 
   const startRecording = async () => {
@@ -169,7 +179,7 @@ export default function App() {
           <div className="logo-glow">
             <Mic size={14} className="mic-icon" />
           </div>
-          <span className="app-title">SimpleWhisper</span>
+          <span className="app-title">CosmoWhisper</span>
         </div>
 
         <div className="title-bar-right">

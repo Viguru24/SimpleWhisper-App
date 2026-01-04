@@ -22,15 +22,30 @@ export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
 
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
 
+const gotTheLock = app.requestSingleInstanceLock()
+
+if (!gotTheLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (event, commandLine, workingDirectory) => {
+    // Someone tried to run a second instance, we should focus our window.
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
+}
+
 
 let mainWindow: BrowserWindow | null = null
 let widgetWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let openai: OpenAI | null = null
-const PASTE_SCRIPT_PATH = path.join(os.tmpdir(), 'simple_paste.vbs');
-const TYPE_SCRIPT_PATH = path.join(os.tmpdir(), 'simple_type.vbs');
+const PASTE_SCRIPT_PATH = path.join(os.tmpdir(), 'cosmo_paste.vbs');
+const TYPE_SCRIPT_PATH = path.join(os.tmpdir(), 'cosmo_type.vbs');
 let lastToggleTime = 0;
 let hotkeyPressTime = 0; // Track when hotkey was pressed for PTT mode
+let wasRecordingBeforePress = false;
 
 const PTT_THRESHOLD = 400; // ms - if held longer than this, it's PTT mode
 
@@ -41,13 +56,50 @@ const PTT_THRESHOLD = 400; // ms - if held longer than this, it's PTT mode
 
 // --- HELPER: Smart Toggle Dispatch ---
 // Prevents duplicate recording by only sending the command to ONE window
+let isGlobalRecording = false;
+
+let lastStartAttempt = 0;
+
 function dispatchToggle(forceState?: boolean | string) {
+  const now = Date.now();
+
+  // DETERMINE INTENT
+  let isStartAttempt = false;
+  if (forceState === true || forceState === 'check-and-start') isStartAttempt = true;
+  if (forceState === undefined && !isGlobalRecording) isStartAttempt = true; // Toggle On
+
+  // DEBOUNCE STARTS (Prevent double-trigger / bounce)
+  if (isStartAttempt) {
+    if (now - lastStartAttempt < 300) {
+      console.log(`[DISPATCH] Ignored rapid start attempt (${now - lastStartAttempt}ms)`);
+      return;
+    }
+    lastStartAttempt = now;
+  }
+
+  // Toggle the global state if no forceState is provided
+  if (forceState === undefined) {
+    isGlobalRecording = !isGlobalRecording;
+  } else if (typeof forceState === 'boolean') {
+    isGlobalRecording = forceState;
+  } else if (forceState === 'check-and-start') {
+    if (isGlobalRecording) return; // Already recording
+    isGlobalRecording = true;
+  }
+
+  // Update ALL windows with the new state for UI sync
+  updatedRecordingState(isGlobalRecording);
+
+  // Determine the payload to send.
+  const payload = (forceState === undefined) ? isGlobalRecording : forceState;
+
+  // Send the actual directive to the prioritized window
   if (widgetWindow && !widgetWindow.isDestroyed()) {
-    console.log(`[Dispatch] Sending toggle to WIDGET (Main Window skipped for audio)`);
-    widgetWindow.webContents.send('toggle-recording', forceState);
+    console.log(`>>> [DISPATCH] Target: WIDGET | State: ${isGlobalRecording} | payload: ${payload}`);
+    widgetWindow.webContents.send('toggle-recording', payload);
   } else {
-    console.log(`[Dispatch] Sending toggle to MAIN WINDOW`);
-    mainWindow?.webContents.send('toggle-recording', forceState);
+    console.log(`>>> [DISPATCH] Target: MAIN | State: ${isGlobalRecording} | payload: ${payload}`);
+    mainWindow?.webContents.send('toggle-recording', payload);
   }
 }
 
@@ -235,6 +287,10 @@ function createWidgetWindow() {
     show: true // Show immediately again
   })
 
+  // Ensure it stays on top of EVERYTHING
+  widgetWindow.setAlwaysOnTop(true, 'screen-saver');
+  widgetWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
   loadWithView(widgetWindow, 'widget')
 
   // Widget should show immediately
@@ -375,6 +431,11 @@ interface AppConfig {
   microphoneId: string;
   insertionMode: 'paste' | 'type';
   restoreClipboard: boolean;
+  autoSubmit: boolean;
+  apiKey: string;
+  enableSound: boolean;
+  provider: 'groq' | 'openai' | 'gemini';
+  model: string;
 }
 
 let currentConfig: AppConfig = {
@@ -393,11 +454,28 @@ let currentConfig: AppConfig = {
   },
   microphoneId: "default",
   insertionMode: 'paste',
-  restoreClipboard: true
+  restoreClipboard: true,
+  autoSubmit: false,
+  apiKey: '',
+  enableSound: true,
+  provider: 'groq',
+  model: 'llama-3.3-70b-versatile'
 };
 
 function loadConfig() {
   try {
+    // Proactive Migration: If fresh install of CosmoWhisper, check for old SimpleWhisper config
+    const OLD_CONFIG = path.join(app.getPath('userData').replace('cosmowhisper', 'simplewhisper'), 'config.json');
+    if (!fs.existsSync(CONFIG_FILE) && fs.existsSync(OLD_CONFIG)) {
+      console.log('>>> [MAIN] Fresh install detected. Migrating config from simplewhisper to cosmowhisper...');
+      try {
+        fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
+        fs.copyFileSync(OLD_CONFIG, CONFIG_FILE);
+      } catch (e) {
+        console.error('Migration failed:', e);
+      }
+    }
+
     if (fs.existsSync(CONFIG_FILE)) {
       const data = fs.readFileSync(CONFIG_FILE, 'utf-8');
       const loaded = JSON.parse(data);
@@ -405,7 +483,6 @@ function loadConfig() {
       currentConfig = { ...currentConfig, ...loaded };
 
       // FORCE OVERRIDE AI MODES TO FALSE for safety if they were inadvertantly saved as true
-      // This ensures we start clean. User can re-enable in UI.
       currentConfig.aiModes = {
         answer: false,
         write: false,
@@ -416,12 +493,12 @@ function loadConfig() {
 
       console.log('>>> [MAIN] Configuration loaded. AI Modes forced to OFF for safety:', currentConfig.aiModes);
 
-      // Fallback if hotkey got corrupted/empty
-      if (!currentConfig.globalHotkey) {
-        currentConfig.globalHotkey = '#';
+      if (currentConfig.apiKey) {
+        initOpenAI(currentConfig.apiKey);
       }
-      // AUTO-MIGRATE: If set to # or Backslash, force to F9 (User Request)
-      if (['#', '\\', ''].includes(currentConfig.globalHotkey)) {
+
+      // Fallback if hotkey got corrupted/empty
+      if (!currentConfig.globalHotkey || ['#', '\\', ''].includes(currentConfig.globalHotkey)) {
         console.log('Migrating config: Old/Bad Default -> F9');
         currentConfig.globalHotkey = 'F9';
         saveConfig();
@@ -430,6 +507,21 @@ function loadConfig() {
   } catch (e) {
     console.error('Failed to load config:', e);
   }
+}
+
+function initOpenAI(key: string) {
+  const safeKey = (key || '').trim();
+  if (!safeKey) return;
+
+  let baseURL = 'https://api.groq.com/openai/v1';
+  if (currentConfig.provider === 'openai') baseURL = 'https://api.openai.com/v1';
+  else if (currentConfig.provider === 'gemini') baseURL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+
+  openai = new OpenAI({
+    apiKey: safeKey,
+    baseURL: baseURL
+  });
+  console.log(`>>> [MAIN] AI Client Initialized (${currentConfig.provider}). Key: ${safeKey.substring(0, 8)}...`);
 }
 
 function saveConfig() {
@@ -587,7 +679,11 @@ function setupGlobalHooks() {
         if (hotkeyPressTime > 0) return;
 
         hotkeyPressTime = Date.now();
-        dispatchToggle('check-and-start');
+        wasRecordingBeforePress = isGlobalRecording;
+
+        if (!isGlobalRecording) {
+          dispatchToggle('check-and-start');
+        }
         return;
       }
 
@@ -612,8 +708,17 @@ function setupGlobalHooks() {
           console.log('[Hotkey] PTT Release - Stopping');
           dispatchToggle(false);
         } else {
-          console.log('[Hotkey] Quick Tap - Toggle');
-          dispatchToggle('quick-tap');
+          // Quick Tap Logic
+          if (wasRecordingBeforePress) {
+            // We were recording BEFORE this press, so this tap means STOP
+            console.log('[Hotkey] Quick Tap - Stopping (Toggle Off)');
+            dispatchToggle(false);
+          } else {
+            // We were STOPPED before this press. We started on DOWN.
+            // We want to STAY recording (Toggle On).
+            // So we do NOTHING here.
+            console.log('[Hotkey] Quick Tap - Staying Live (Toggle On)');
+          }
         }
         hotkeyPressTime = 0;
         return;
@@ -813,16 +918,16 @@ function applyReplacements(text: string): string {
   return processed;
 }
 
-async function processWithAI(input: string): Promise<string | null> {
+async function processWithAI(input: string, overrideModes?: any): Promise<string | null> {
   // 1. Check if any AI mode is enabled
-  const modes = currentConfig.aiModes;
+  const modes = overrideModes || currentConfig.aiModes;
   if (!modes || (!modes.answer && !modes.write && !modes.rewrite && !modes.reply && !modes.runCommand)) {
     return null; // AI disabled, return original text
   }
 
   // 2. Determine primary mode (Priority based)
   let systemPrompt = "";
-  let model = "llama-3.3-70b-versatile"; // Current high quality model on Groq
+  let model = currentConfig.model || "llama-3.3-70b-versatile"; // Use user model or default
 
   if (modes.write) {
     systemPrompt = "You are a professional writer. Expand the user's rough thoughts into a polished, well-structured paragraph or email. Output only the content.";
@@ -873,14 +978,7 @@ app.whenReady().then(() => {
 
   // IPC: Set API Key
   ipcMain.on('set-api-key', (_, key: string) => {
-    const safeKey = (key || '').trim();
-    if (!safeKey) return;
-
-    openai = new OpenAI({
-      apiKey: safeKey,
-      baseURL: 'https://api.groq.com/openai/v1'
-    })
-    console.log(`Groq API Key set: ${safeKey.substring(0, 8)}...`)
+    initOpenAI(key);
   })
 
   // IPC: Remote Logger (to see renderer logs in terminal)
@@ -890,11 +988,8 @@ app.whenReady().then(() => {
 
   // IPC: Request Toggle Recording (from Renderer)
   ipcMain.on('request-toggle-recording', () => {
-    console.log('Main process: Toggle requested');
-    // We don't track state here, we just tell everyone to toggle
-    console.log('Broadcasting toggle-recording to all windows');
-    mainWindow?.webContents.send('toggle-recording')
-    widgetWindow?.webContents.send('toggle-recording')
+    console.log('Main process: Toggle requested via IPC');
+    dispatchToggle();
   })
 
   // IPC: Global State Sync
@@ -914,17 +1009,19 @@ app.whenReady().then(() => {
     console.log('>>> [MAIN] Received audio data! Size:', arrayBuffer.byteLength);
 
     if (!openai) {
-      console.error('>>> [MAIN] ERROR: Groq client not initialized');
-      const errorMsg = 'API Key not set. Please check settings.';
+      console.error('>>> [MAIN] ERROR: Groq client not initialized! (No API Key)');
+      const errorMsg = 'Groq API Key not set. Please go to Settings -> AI Modes and enter your gsk_... key.';
       mainWindow?.webContents.send('transcription-error', errorMsg)
       widgetWindow?.webContents.send('transcription-error', errorMsg)
       updatedRecordingState(false)
       return
     }
 
+    isGlobalRecording = false;
     updatedRecordingState(false) // Reset state immediately to avoid UI stuck
 
     const buffer = Buffer.from(arrayBuffer)
+    console.log('>>> [MAIN] Audio buffer converted to Node Buffer. Size:', buffer.length);
     const tempFilePath = path.join(os.tmpdir(), `recording-${Date.now()}.webm`)
 
     try {
@@ -951,13 +1048,50 @@ app.whenReady().then(() => {
       console.log('>>> [MAIN] Original Transcription:', text)
       lastTranscription = text; // Store for repaste
 
+      // --- VERBAL TRIGGERS ---
+      // Detect "Cosmo [Command]" to activate AI modes verbally
+      // e.g. "Cosmo write an email to John..."
+      const lower = text.toLowerCase();
+      let verbalMode = null;
+
+      if (lower.startsWith("cosmo write") || lower.startsWith("cosmo right")) { // phonetic catch
+        verbalMode = 'write';
+        text = text.replace(/^cosmo (write|right)\s*/i, "");
+      } else if (lower.startsWith("cosmo answer")) {
+        verbalMode = 'answer';
+        text = text.replace(/^cosmo answer\s*/i, "");
+      } else if (lower.startsWith("cosmo reply")) {
+        verbalMode = 'reply';
+        text = text.replace(/^cosmo reply\s*/i, "");
+      } else if (lower.startsWith("cosmo rewrite") || lower.startsWith("cosmo fix")) {
+        verbalMode = 'rewrite';
+        text = text.replace(/^cosmo (rewrite|fix)\s*/i, "");
+      } else if (lower.startsWith("cosmo command") || lower.startsWith("cosmo run")) {
+        verbalMode = 'runCommand';
+        text = text.replace(/^cosmo (command|run)\s*/i, "");
+      }
+
+      if (verbalMode) {
+        console.log(`>>> [MAIN] Verbal Trigger Detected: ${verbalMode}`);
+        // Force punctuation cleanup on the remaining text
+        text = text.charAt(0).toUpperCase() + text.slice(1);
+      }
+
       // APPLY REPLACEMENTS
       text = applyReplacements(text);
       console.log('>>> [MAIN] Processed Transcription:', text)
 
       // --- AI PROCESSING ---
+      // Determine effective modes (Config OR Verbal Trigger)
+      const effectiveModes = { ...currentConfig.aiModes };
+      if (verbalMode) {
+        // Reset all others, enable verbal mode
+        Object.keys(effectiveModes).forEach(k => (effectiveModes as any)[k] = false);
+        (effectiveModes as any)[verbalMode] = true;
+      }
+
       if (text) {
-        const aiResponse = await processWithAI(text);
+        const aiResponse = await processWithAI(text, effectiveModes); // Pass effective modes
         if (aiResponse) {
           console.log('>>> [MAIN] AI Transformed Output:', aiResponse);
           text = aiResponse;
@@ -965,6 +1099,14 @@ app.whenReady().then(() => {
       }
 
       if (text) {
+        // SMART PUNCTUATION: Remove trailing period for short sentences (< 6 words)
+        // This makes short replies or commands feel less formal/abrupt
+        const wordCount = text.split(/\s+/).length;
+        if (wordCount < 6 && text.endsWith('.')) {
+          console.log('>>> [MAIN] Smart Punctuation: Removing trailing period from short sentence.');
+          text = text.slice(0, -1);
+        }
+
         console.log('>>> [MAIN] Attempting to paste text...');
         typeText(text + " ")
 

@@ -17,7 +17,7 @@ export default function Sidebar({ activeTab, setActiveTab }: Props) {
         <div className="sidebar">
             <div className="sidebar-header">
                 <Mic className="logo-icon" />
-                <span>SimpleWhisper</span>
+                <span>CosmoWhisper</span>
             </div>
 
             <div className="sidebar-menu">

@@ -9,12 +9,12 @@ const faqs = [
         category: "General",
         questions: [
             {
-                q: "What is SimpleWhisper?",
-                a: "SimpleWhisper is a voice-to-text application for Windows that allows you to dictate text anywhere on your computer using AI speech recognition. The transcribed text is automatically typed using a virtual keyboard, making it compatible with any application."
+                q: "What is CosmoWhisper?",
+                a: "CosmoWhisper is a voice-to-text application for Windows that allows you to dictate text anywhere on your computer using AI speech recognition. The transcribed text is automatically typed using a virtual keyboard, making it compatible with any application."
             },
             {
-                q: "Does SimpleWhisper work offline?",
-                a: "No, SimpleWhisper requires an internet connection because speech recognition is processed in the cloud for optimal accuracy, utilizing advanced AI models without straining your computer's resources."
+                q: "Does CosmoWhisper work offline?",
+                a: "No, CosmoWhisper requires an internet connection because speech recognition is processed in the cloud for optimal accuracy, utilizing advanced AI models without straining your computer's resources."
             },
             {
                 q: "What languages are supported?",
@@ -22,7 +22,7 @@ const faqs = [
             },
             {
                 q: "Where is my data stored?",
-                a: "Your dictation history and transcripts are stored only on your local computer. SimpleWhisper does not store your audio or transcripts on its servers, ensuring maximum privacy."
+                a: "Your dictation history and transcripts are stored only on your local computer. CosmoWhisper does not store your audio or transcripts on its servers, ensuring maximum privacy."
             }
         ]
     },
@@ -31,8 +31,9 @@ const faqs = [
         questions: [
             {
                 q: "Is there a free trial?",
-                a: "Yes! SimpleWhisper offers 20 free minutes per month for everyone. No credit card is required to start."
-            },
+                a: "Yes! CosmoWhisper offers 20 free minutes per month for everyone. No credit card is required to start."
+            }
+            ,
             {
                 q: "What are the subscription tiers?",
                 a: "We offer Free, Personal, Professional, and Medical tiers. Personal and above include unlimited minutes. Professional adds 'Ultra Accuracy' mode and screen OCR, while Medical includes specialized healthcare terminology."
@@ -48,11 +49,11 @@ const faqs = [
         questions: [
             {
                 q: "What are the system requirements?",
-                a: "SimpleWhisper requires Windows 10 or Windows 11 and a working microphone. It is designed to be lightweight and fast."
+                a: "CosmoWhisper requires Windows 10 or Windows 11 and a working microphone. It is designed to be lightweight and fast."
             },
             {
                 q: "Can I use it in games or specialized software?",
-                a: "Yes. Because SimpleWhisper emulates a physical keyboard, it works in almost any software, including Discord, Slack, VS Code, and even some games."
+                a: "Yes. Because CosmoWhisper emulates a physical keyboard, it works in almost any software, including Discord, Slack, VS Code, and even some games."
             }
         ]
     }
@@ -109,7 +110,7 @@ export default function Faq() {
                         </div>
                         <h1 style={{ fontSize: '3.5rem', marginBottom: '24px' }}>Frequently Asked <span className="text-gradient">Questions</span></h1>
                         <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '600px', margin: '0 auto' }}>
-                            Everything you need to know about SimpleWhisper. Can't find the answer? Contact our support team.
+                            Everything you need to know about CosmoWhisper. Can't find the answer? Contact our support team.
                         </p>
                     </div>
 

@@ -18,12 +18,12 @@ export default function PrivacyPolicy() {
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>1. Introduction</h2>
-                            <p>SimpleWhisper ("we", "our", or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our Windows application and website.</p>
+                            <p>CosmoWhisper ("we", "our", or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our Windows application and website.</p>
                         </section>
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>2. Information Collection</h2>
-                            <p>We believe in data minimization. SimpleWhisper operates under a "Local First" principle:</p>
+                            <p>We believe in data minimization. CosmoWhisper operates under a "Local First" principle:</p>
                             <ul style={{ marginLeft: '24px', marginTop: '12px', display: 'grid', gap: '12px' }}>
                                 <li><strong>Voice Data:</strong> Audio recordings are processed in the cloud (using encrypted channels) solely for the purpose of transcription. We do not store your raw audio files on our servers.</li>
                                 <li><strong>Transcriptions:</strong> Your transcribed text is sent directly to your virtual keyboard and stored only on your local machine if history is enabled.</li>
@@ -53,7 +53,7 @@ export default function PrivacyPolicy() {
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>6. Contact Us</h2>
-                            <p>If you have any questions about this Privacy Policy, please contact us at privacy@simplewhisper.com.</p>
+                            <p>If you have any questions about this Privacy Policy, please contact us at privacy@cosmowhisper.com.</p>
                         </section>
                     </div>
 

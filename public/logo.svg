@@ -4,5 +4,5 @@
   <!-- Purple sound wave -->
   <path d="M30 180 C50 120, 90 120, 110 180 S170 240, 190 180" stroke="#6d28d9" stroke-width="12" fill="none"/>
   <!-- Text -->
-  <text x="30" y="230" font-family="'Inter', sans-serif" font-size="36" fill="#ffffff">SimpleWhisper</text>
+  <text x="30" y="230" font-family="'Inter', sans-serif" font-size="36" fill="#ffffff">CosmoWhisper</text>
 </svg>

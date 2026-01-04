@@ -61,5 +61,5 @@ OnKeyUp(ThisHotkey) {
 OnExit((*) => DllCall("ws2_32\closesocket", "Ptr", socket))
 
 ; Show tooltip on startup
-ToolTip("SimpleWhisper Active`nHotkey: #`nPort: " . UDP_PORT, 100, 100)
+ToolTip("CosmoWhisper Active`nHotkey: #`nPort: " . UDP_PORT, 100, 100)
 SetTimer(() => ToolTip(), -3000)

@@ -1,4 +1,4 @@
-# SimpleWhisper Troubleshooting & Configuration Guide
+# CosmoWhisper Troubleshooting & Configuration Guide
 
 ## 1. Hotkey Issues (e.g., "#" Key Not Working)
 **Symptoms:**
@@ -6,7 +6,7 @@
 - The app triggers the "Open With" dialog on startup (trying to open `.ahk` files).
 
 **Cause:**
-SimpleWhisper includes an **AutoHotkey (AHK)** bridge (`scripts/hotkey.ahk`) to handle complex "sticky" keys that Electron struggles with. By default, the app tries to launch this script and *skips* registering those keys in Electron to avoid conflicts.
+CosmoWhisper includes an **AutoHotkey (AHK)** bridge (`scripts/hotkey.ahk`) to handle complex "sticky" keys that Electron struggles with. By default, the app tries to launch this script and *skips* registering those keys in Electron to avoid conflicts.
 If you **do not** have AutoHotkey installed, the script fails to launch (causing the "Open With" dialog), and because Electron was told to "skip" those keys, the hotkey never gets registered at all.
 
 **Solution:**
@@ -34,7 +34,7 @@ The **System Control (runCommand)** AI mode is enabled. This mode assumes your s
 - Even after disabling it in code, it keeps happening.
 
 **Cause:**
-The app saves your settings to `C:\Users\%USERNAME%\AppData\Roaming\SimpleWhisper\config.json`. Even if we change the *default* settings in the source code, the app loads your *saved* configuration (where the mode might still be enabled) on startup.
+The app saves your settings to `C:\Users\%USERNAME%\AppData\Roaming\CosmoWhisper\config.json`. Even if we change the *default* settings in the source code, the app loads your *saved* configuration (where the mode might still be enabled) on startup.
 
 **Solution:**
 - **Reset Config:** Delete the `config.json` file in the AppData folder.

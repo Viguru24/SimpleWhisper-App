@@ -18,12 +18,12 @@ export default function TermsConditions() {
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>1. Agreement to Terms</h2>
-                            <p>By downloading or using SimpleWhisper, you agree to be bound by these Terms and Conditions. If you do not agree with any part of these terms, you must not use the application.</p>
+                            <p>By downloading or using CosmoWhisper, you agree to be bound by these Terms and Conditions. If you do not agree with any part of these terms, you must not use the application.</p>
                         </section>
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>2. License</h2>
-                            <p>We grant you a personal, non-exclusive, non-transferable license to use SimpleWhisper for your personal or professional use, subject to the limitations of your subscription tier.</p>
+                            <p>We grant you a personal, non-exclusive, non-transferable license to use CosmoWhisper for your personal or professional use, subject to the limitations of your subscription tier.</p>
                         </section>
 
                         <section>
@@ -33,17 +33,17 @@ export default function TermsConditions() {
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>4. Acceptable Use</h2>
-                            <p>You agree not to use SimpleWhisper for any illegal purposes or to attempt to reverse engineer, decompile, or interfere with the operation of the application.</p>
+                            <p>You agree not to use CosmoWhisper for any illegal purposes or to attempt to reverse engineer, decompile, or interfere with the operation of the application.</p>
                         </section>
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>5. Disclaimer of Warranties</h2>
-                            <p>SimpleWhisper is provided "as is" without any warranties, express or implied. We do not guarantee that the application will be error-free or that transcription will be 100% accurate at all times.</p>
+                            <p>CosmoWhisper is provided "as is" without any warranties, express or implied. We do not guarantee that the application will be error-free or that transcription will be 100% accurate at all times.</p>
                         </section>
 
                         <section>
                             <h2 style={{ color: 'white', marginBottom: '16px' }}>6. Limitation of Liability</h2>
-                            <p>To the maximum extent permitted by law, SimpleWhisper shall not be liable for any indirect, incidental, or consequential damages arising out of your use of the application.</p>
+                            <p>To the maximum extent permitted by law, CosmoWhisper shall not be liable for any indirect, incidental, or consequential damages arising out of your use of the application.</p>
                         </section>
 
                         <section>

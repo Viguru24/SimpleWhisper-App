@@ -1,9 +1,9 @@
 {
-  "name": "simplewhisper",
+  "name": "cosmowhisper",
   "private": true,
   "version": "1.2.0",
-  "description": "A local SimpleWhisper clone for Windows",
-  "author": "Antigravity",
+  "description": "A premium AI Whisper typing assistant.",
+  "author": "Cosmo",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -39,8 +39,8 @@
   },
   "main": "dist-electron/main.js",
   "build": {
-    "appId": "com.antigravity.simplewhisper",
-    "productName": "SimpleWhisper",
+    "appId": "com.cosmo.whisper",
+    "productName": "CosmoWhisper",
     "win": {
       "target": "portable",
       "icon": "public/electron-vite.svg"

@@ -60,7 +60,7 @@ export default function UseCases() {
                     <div style={{ textAlign: 'center', marginBottom: '80px' }}>
                         <h1 style={{ fontSize: '3.5rem', marginBottom: '24px' }}>Built for <span className="text-gradient">Every Workflow</span></h1>
                         <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '700px', margin: '0 auto' }}>
-                            Whether you're writing code or saving lives, SimpleWhisper adapts to your terminology and speed.
+                            Whether you're writing code or saving lives, CosmoWhisper adapts to your terminology and speed.
                         </p>
                     </div>
 

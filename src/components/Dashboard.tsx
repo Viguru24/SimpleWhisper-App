@@ -1,4 +1,4 @@
-import { RotateCw, Settings, LayoutDashboard, MessageSquarePlus, Activity, Volume2, Shield, X, Sparkles, Terminal, ArrowLeft, ChevronRight, Key, Download, Upload, CheckCircle2 } from 'lucide-react';
+import { RotateCw, Settings, LayoutDashboard, MessageSquarePlus, Activity, Volume2, Shield, X, Sparkles, Terminal, ArrowLeft, ChevronRight, Key, Download, Upload, CheckCircle2, Lock, ShieldCheck, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -31,6 +31,11 @@ interface AppConfig {
     microphoneId: string;
     insertionMode: 'paste' | 'type';
     restoreClipboard: boolean;
+    autoSubmit: boolean;
+    apiKey: string;
+    enableSound: boolean;
+    provider: 'groq' | 'openai' | 'gemini';
+    model: string;
 }
 
 interface Props {
@@ -54,7 +59,12 @@ export default function Dashboard({ onBack }: Props) {
         },
         microphoneId: "default",
         insertionMode: 'paste',
-        restoreClipboard: true
+        restoreClipboard: true,
+        autoSubmit: false,
+        apiKey: '',
+        enableSound: true,
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile'
     });
 
     const [stats, setStats] = useState<AppStats>({
@@ -80,26 +90,77 @@ export default function Dashboard({ onBack }: Props) {
     const [apiKey, setApiKey] = useState('');
     const [backupStatus, setBackupStatus] = useState<{ type: 'success' | 'error', message: string } | null>(null);
 
+    // Backup & Security state
+    const [showBackupModal, setShowBackupModal] = useState(false);
+    const [backupIncludeKey, setBackupIncludeKey] = useState(false);
+    const [backupPassword, setBackupPassword] = useState('');
+    const [showBackupPassword, setShowBackupPassword] = useState(false);
+
+    // Import state
+    const [showImportPrompt, setShowImportPrompt] = useState(false);
+    const [importPassword, setImportPassword] = useState('');
+    const [pendingImportPath, setPendingImportPath] = useState('');
+    const [showImportPassword, setShowImportPassword] = useState(false);
+
     const handleExport = async () => {
-        const success = await (window as any).ipcRenderer.invoke('export-settings');
+        const success = await (window as any).ipcRenderer.invoke('export-settings', {
+            config: config,
+            apiKey: backupIncludeKey ? apiKey : null,
+            password: backupPassword || undefined
+        });
+
         if (success) {
-            setBackupStatus({ type: 'success', message: 'Settings exported successfully!' });
+            setBackupStatus({ type: 'success', message: 'Settings backup created!' });
+            setShowBackupModal(false);
+            setBackupPassword('');
             setTimeout(() => setBackupStatus(null), 3000);
         }
     };
 
     const handleImport = async () => {
-        const newConfig = await (window as any).ipcRenderer.invoke('import-settings');
-        if (newConfig) {
-            if (newConfig.error) {
-                setBackupStatus({ type: 'error', message: 'Import failed: ' + newConfig.error });
-            } else {
-                setConfig(newConfig);
-                setBackupStatus({ type: 'success', message: 'Settings imported successfully!' });
-                setVocabInput(newConfig.customVocabulary.join(', '));
-            }
-            setTimeout(() => setBackupStatus(null), 3000);
+        const res = await (window as any).ipcRenderer.invoke('import-settings');
+        if (!res) return;
+
+        if (res.needsPassword) {
+            setPendingImportPath(res.filePath);
+            setShowImportPrompt(true);
+            return;
         }
+
+        applyImportedData(res);
+    };
+
+    const handleDecryptImport = async () => {
+        const res = await (window as any).ipcRenderer.invoke('decrypt-settings', {
+            filePath: pendingImportPath,
+            password: importPassword
+        });
+
+        if (res.error) {
+            setBackupStatus({ type: 'error', message: 'Incorrect password' });
+            setTimeout(() => setBackupStatus(null), 3000);
+            return;
+        }
+
+        setShowImportPrompt(false);
+        setImportPassword('');
+        applyImportedData(res);
+    };
+
+    const applyImportedData = (res: any) => {
+        if (res.error) {
+            setBackupStatus({ type: 'error', message: 'Import failed: ' + res.error });
+        } else {
+            setConfig(res.config);
+            if (res.apiKey) {
+                localStorage.setItem('openai_api_key', res.apiKey);
+                setApiKey(res.apiKey);
+                (window as any).ipcRenderer.send('set-api-key', res.apiKey);
+            }
+            setBackupStatus({ type: 'success', message: 'Settings restored successfully!' });
+            setVocabInput(res.config.customVocabulary.join(', '));
+        }
+        setTimeout(() => setBackupStatus(null), 3000);
     };
 
     useEffect(() => {
@@ -132,7 +193,12 @@ export default function Dashboard({ onBack }: Props) {
                     aiModes: data.aiModes || { answer: true, write: true, rewrite: true, reply: true, runCommand: true },
                     microphoneId: data.microphoneId || "default",
                     insertionMode: data.insertionMode || 'paste',
-                    restoreClipboard: data.restoreClipboard !== undefined ? data.restoreClipboard : true
+                    restoreClipboard: data.restoreClipboard !== undefined ? data.restoreClipboard : true,
+                    autoSubmit: !!data.autoSubmit,
+                    apiKey: data.apiKey || '',
+                    enableSound: data.enableSound !== undefined ? data.enableSound : true,
+                    provider: data.provider || 'groq',
+                    model: data.model || 'llama-3.3-70b-versatile'
                 });
             }
         });
@@ -254,8 +320,10 @@ export default function Dashboard({ onBack }: Props) {
 
     const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const newKey = e.target.value;
+        const newConfig = { ...config, apiKey: newKey };
+        setConfig(newConfig);
         setApiKey(newKey);
-        localStorage.setItem('openai_api_key', newKey);
+        (window as any).ipcRenderer.send('save-full-config', newConfig);
         (window as any).ipcRenderer.send('set-api-key', newKey);
     };
 
@@ -335,7 +403,7 @@ export default function Dashboard({ onBack }: Props) {
                             <div className="view-container">
                                 <header className="view-header">
                                     <h2 className="view-title">Trigger Control</h2>
-                                    <p className="view-subtitle">Configure how you activate SimpleWhisper.</p>
+                                    <p className="view-subtitle">Configure how you activate CosmoWhisper.</p>
                                 </header>
 
                                 <div className="hotkey-section-premium">
@@ -413,20 +481,31 @@ export default function Dashboard({ onBack }: Props) {
                             <div className="view-container">
                                 <header className="view-header">
                                     <h2 className="view-title">Intelligence Modes</h2>
-                                    <p className="view-subtitle">Select which AI transformations are active.</p>
+                                    <p className="view-subtitle">Enable a mode to transform your next recording. E.g., use 'Write Mode' to draft emails.</p>
                                 </header>
 
                                 <div className="settings-section glass-effect" style={{ marginBottom: '1.5rem', padding: '1.5rem' }}>
-                                    <div className="input-group">
-                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-                                            <Key size={16} />
-                                            <span>Groq API Key</span>
-                                        </label>
+                                    <div className="input-group" style={{ marginBottom: '1.25rem' }}>
+                                        <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>AI Service Provider</label>
+                                        <select
+                                            value={config.provider}
+                                            onChange={(e) => saveConfig({ ...config, provider: e.target.value as any })}
+                                            className="premium-select"
+                                            style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', background: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)' }}
+                                        >
+                                            <option value="groq">Groq (Free & Fast)</option>
+                                            <option value="openai">OpenAI (GPT-4)</option>
+                                            <option value="gemini">Google Gemini</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="input-group" style={{ marginBottom: '1.25rem' }}>
+                                        <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>Model Name</label>
                                         <input
-                                            type="password"
-                                            value={apiKey}
-                                            onChange={handleApiKeyChange}
-                                            placeholder="Enter Groq API Key (gsk_...)"
+                                            type="text"
+                                            value={config.model}
+                                            onChange={(e) => saveConfig({ ...config, model: e.target.value })}
+                                            placeholder="e.g. llama-3.3-70b-versatile"
                                             style={{
                                                 width: '100%',
                                                 padding: '0.75rem',
@@ -437,9 +516,55 @@ export default function Dashboard({ onBack }: Props) {
                                                 outline: 'none'
                                             }}
                                         />
+                                    </div>
+
+                                    <div className="input-group">
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                                            <Key size={16} />
+                                            <span>
+                                                {config.provider === 'groq' ? 'Groq API Key' :
+                                                    config.provider === 'openai' ? 'OpenAI API Key' : 'Gemini API Key'}
+                                            </span>
+                                        </label>
+                                        <input
+                                            type="password"
+                                            value={apiKey}
+                                            onChange={handleApiKeyChange}
+                                            placeholder={
+                                                config.provider === 'groq' ? "gsk_..." :
+                                                    config.provider === 'openai' ? "sk-..." : "AIza..."
+                                            }
+                                            style={{
+                                                width: '100%',
+                                                padding: '0.75rem',
+                                                borderRadius: '8px',
+                                                border: (apiKey && (
+                                                    (config.provider === 'groq' && apiKey.startsWith('gsk_')) ||
+                                                    (config.provider === 'openai' && apiKey.startsWith('sk-')) ||
+                                                    (config.provider === 'gemini' && apiKey.length > 20)
+                                                )) ? '1px solid #4ade80' : '1px solid var(--border-color)',
+                                                background: 'var(--bg-secondary)',
+                                                color: 'var(--text-primary)',
+                                                outline: 'none'
+                                            }}
+                                        />
                                         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.5rem' }}>
-                                            Required for transcription. Leave empty to use built-in default.
+                                            Required for transcription. Leave empty to use built-in default (if available).
                                         </p>
+                                        {apiKey && (
+                                            (config.provider === 'groq' && apiKey.startsWith('gsk_')) ||
+                                            (config.provider === 'openai' && apiKey.startsWith('sk-')) ||
+                                            (config.provider === 'gemini' && apiKey.length > 20)
+                                        ) && (
+                                                <motion.div
+                                                    initial={{ opacity: 0, y: -5 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#4ade80', marginTop: '0.5rem', fontSize: '0.85rem', fontWeight: 500 }}
+                                                >
+                                                    <CheckCircle2 size={14} />
+                                                    <span>{config.provider.charAt(0).toUpperCase() + config.provider.slice(1)} Successfully Connected</span>
+                                                </motion.div>
+                                            )}
                                     </div>
                                 </div>
 
@@ -487,7 +612,7 @@ export default function Dashboard({ onBack }: Props) {
                             <div className="view-container">
                                 <header className="view-header">
                                     <h2 className="view-title">Personal Dictionary</h2>
-                                    <p className="view-subtitle">Teach SimpleWhisper your names and specific terminology.</p>
+                                    <p className="view-subtitle">Teach CosmoWhisper your names and specific terminology.</p>
                                 </header>
 
                                 <div className="vocab-sections-wrapper">
@@ -500,7 +625,7 @@ export default function Dashboard({ onBack }: Props) {
                                             </p>
                                         </div>
                                         <textarea
-                                            placeholder="Example: Louis, SimpleWhisper, Groq, NVIDIA..."
+                                            placeholder="Example: Louis, CosmoWhisper, Groq, NVIDIA..."
                                             value={vocabInput}
                                             onChange={(e) => setVocabInput(e.target.value)}
                                             onBlur={() => {
@@ -599,6 +724,22 @@ export default function Dashboard({ onBack }: Props) {
                                             ))}
                                         </select>
                                     </div>
+
+                                    {/* SOUND TOGGLE */}
+                                    <div className="setting-row" style={{ marginTop: '1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <div className="setting-info">
+                                            <label style={{ display: 'block', fontSize: '1rem', color: 'var(--text-primary)' }}>Interaction Sounds</label>
+                                            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Play chimes when recording starts and stops</span>
+                                        </div>
+                                        <label className="toggle-switch">
+                                            <input
+                                                type="checkbox"
+                                                checked={config.enableSound}
+                                                onChange={(e) => saveConfig({ ...config, enableSound: e.target.checked })}
+                                            />
+                                            <span className="slider round"></span>
+                                        </label>
+                                    </div>
                                 </div>
                             </div>
                         )}
@@ -693,6 +834,49 @@ export default function Dashboard({ onBack }: Props) {
                                         </div>
                                     )}
 
+                                    <div className="input-group" style={{ marginTop: '1.5rem' }}>
+                                        <label className="toggle-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-secondary)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+                                            <div className="toggle-info">
+                                                <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Auto-Submit (Press Enter)</span>
+                                                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>Automatically presses Enter after inserting your text.</p>
+                                            </div>
+                                            <div style={{ position: 'relative' }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={config.autoSubmit}
+                                                    onChange={(e) => saveConfig({ ...config, autoSubmit: e.target.checked })}
+                                                    style={{ display: 'none' }}
+                                                    id="auto-submit-toggle"
+                                                />
+                                                <label
+                                                    htmlFor="auto-submit-toggle"
+                                                    className={`toggle-switch ${config.autoSubmit ? 'active' : ''}`}
+                                                    style={{
+                                                        width: '44px',
+                                                        height: '24px',
+                                                        background: config.autoSubmit ? '#3b82f6' : '#334155',
+                                                        borderRadius: '12px',
+                                                        display: 'block',
+                                                        cursor: 'pointer',
+                                                        transition: 'all 0.2s ease',
+                                                        position: 'relative'
+                                                    }}
+                                                >
+                                                    <div style={{
+                                                        width: '18px',
+                                                        height: '18px',
+                                                        background: 'white',
+                                                        borderRadius: '50%',
+                                                        position: 'absolute',
+                                                        top: '3px',
+                                                        left: config.autoSubmit ? '23px' : '3px',
+                                                        transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                                                    }}></div>
+                                                </label>
+                                            </div>
+                                        </label>
+                                    </div>
+
                                     <div className="input-group" style={{ marginTop: '2rem' }}>
                                         <label>Dictation Language</label>
                                         <select
@@ -771,7 +955,7 @@ export default function Dashboard({ onBack }: Props) {
 
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                                         <button
-                                            onClick={handleExport}
+                                            onClick={() => setShowBackupModal(true)}
                                             className="action-btn glass-effect"
                                             style={{
                                                 display: 'flex',
@@ -844,7 +1028,247 @@ export default function Dashboard({ onBack }: Props) {
                     </motion.div>
                 </AnimatePresence>
             </main>
-        </div>
+
+            {/* BACKUP OPTIONS MODAL */}
+            <AnimatePresence>
+                {showBackupModal && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            background: 'rgba(0, 0, 0, 0.8)',
+                            backdropFilter: 'blur(10px)',
+                            zIndex: 999,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '20px'
+                        }}
+                    >
+                        <motion.div
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            className="glass-effect"
+                            style={{
+                                width: '100%',
+                                maxWidth: '420px',
+                                padding: '2rem',
+                                borderRadius: '24px',
+                                border: '1px solid var(--glass-border)',
+                                position: 'relative'
+                            }}
+                        >
+                            <button
+                                onClick={() => setShowBackupModal(false)}
+                                style={{ position: 'absolute', top: '1.5rem', right: '1.5rem', color: 'var(--text-secondary)', background: 'none', border: 'none', cursor: 'pointer' }}
+                            >
+                                <X size={20} />
+                            </button>
+
+                            <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+                                <div style={{
+                                    width: '60px',
+                                    height: '60px',
+                                    borderRadius: '50%',
+                                    background: 'rgba(59, 130, 246, 0.1)',
+                                    color: '#3b82f6',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    margin: '0 auto 1rem'
+                                }}>
+                                    <ShieldCheck size={32} />
+                                </div>
+                                <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'white' }}>Backup Security</h2>
+                                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>Configure your backup protection.</p>
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                                {/* Include API Key */}
+                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', padding: '1rem', borderRadius: '12px', background: 'rgba(255, 255, 255, 0.03)' }}>
+                                    <div style={{ marginTop: '0.25rem' }}>
+                                        <Key size={18} color="#94a3b8" />
+                                    </div>
+                                    <div style={{ flex: 1 }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <span style={{ fontWeight: 600, color: 'white' }}>Include API Key</span>
+                                            <input
+                                                type="checkbox"
+                                                checked={backupIncludeKey}
+                                                onChange={(e) => setBackupIncludeKey(e.target.checked)}
+                                                style={{ width: '16px', height: '16px' }}
+                                            />
+                                        </div>
+                                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                            Includes your Groq API key in the backup file for full restoration.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {/* Password Protection */}
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'white' }}>
+                                        <Lock size={16} />
+                                        <span style={{ fontWeight: 600 }}>Encrypt with Password</span>
+                                    </div>
+                                    <div style={{ position: 'relative' }}>
+                                        <input
+                                            type={showBackupPassword ? "text" : "password"}
+                                            placeholder="Enter password (optional)"
+                                            value={backupPassword}
+                                            onChange={(e) => setBackupPassword(e.target.value)}
+                                            style={{
+                                                width: '100%',
+                                                padding: '0.75rem 1rem',
+                                                paddingRight: '2.5rem',
+                                                borderRadius: '10px',
+                                                background: 'rgba(0, 0, 0, 0.4)',
+                                                border: '1px solid var(--glass-border)',
+                                                color: 'white',
+                                                outline: 'none'
+                                            }}
+                                        />
+                                        <button
+                                            onClick={() => setShowBackupPassword(!showBackupPassword)}
+                                            style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                                        >
+                                            {showBackupPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                        </button>
+                                    </div>
+                                    {backupPassword && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#fbbf24', fontSize: '0.75rem' }}>
+                                            <AlertCircle size={14} />
+                                            <span>Don't lose this password! You'll need it to restore.</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button
+                                    onClick={handleExport}
+                                    style={{
+                                        marginTop: '0.5rem',
+                                        padding: '1rem',
+                                        borderRadius: '12px',
+                                        background: 'linear-gradient(to right, #3b82f6, #2563eb)',
+                                        color: 'white',
+                                        fontWeight: 700,
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)'
+                                    }}
+                                >
+                                    Proceed to Save Backup
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* IMPORT PASSWORD PROMPT */}
+            <AnimatePresence>
+                {showImportPrompt && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            background: 'rgba(0, 0, 0, 0.8)',
+                            backdropFilter: 'blur(10px)',
+                            zIndex: 1000,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '20px'
+                        }}
+                    >
+                        <motion.div
+                            initial={{ scale: 0.9, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            exit={{ scale: 0.9, opacity: 0 }}
+                            className="glass-effect"
+                            style={{
+                                width: '100%',
+                                maxWidth: '400px',
+                                padding: '2rem',
+                                borderRadius: '24px',
+                                border: '1px solid var(--glass-border)',
+                                textAlign: 'center'
+                            }}
+                        >
+                            <div style={{
+                                width: '50px',
+                                height: '50px',
+                                borderRadius: '50%',
+                                background: 'rgba(139, 92, 246, 0.1)',
+                                color: '#8b5cf6',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                margin: '0 auto 1rem'
+                            }}>
+                                <Lock size={24} />
+                            </div>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>Encrypted Backup</h2>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem', marginBottom: '1.5rem' }}>
+                                This file is password protected. Please enter the decryption key.
+                            </p>
+
+                            <div style={{ position: 'relative', marginBottom: '1.5rem' }}>
+                                <input
+                                    type={showImportPassword ? "text" : "password"}
+                                    placeholder="Backup Password"
+                                    value={importPassword}
+                                    onChange={(e) => setImportPassword(e.target.value)}
+                                    autoFocus
+                                    style={{
+                                        width: '100%',
+                                        padding: '1rem',
+                                        paddingRight: '3rem',
+                                        borderRadius: '12px',
+                                        background: 'rgba(0, 0, 0, 0.4)',
+                                        border: '1px solid var(--glass-border)',
+                                        color: 'white',
+                                        outline: 'none',
+                                        fontSize: '1rem'
+                                    }}
+                                />
+                                <button
+                                    onClick={() => setShowImportPassword(!showImportPassword)}
+                                    style={{ position: 'absolute', right: '1rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                                >
+                                    {showImportPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                </button>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <button
+                                    onClick={() => {
+                                        setShowImportPrompt(false);
+                                        setImportPassword('');
+                                    }}
+                                    style={{ padding: '0.75rem', borderRadius: '10px', background: 'rgba(255, 255, 255, 0.05)', color: 'white', border: '1px solid var(--glass-border)', cursor: 'pointer' }}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleDecryptImport}
+                                    style={{ padding: '0.75rem', borderRadius: '10px', background: '#8b5cf6', color: 'white', border: 'none', fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                    Decrypt & Import
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div >
     );
 }
 

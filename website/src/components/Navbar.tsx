@@ -33,7 +33,7 @@ export default function Navbar() {
                     }}>
                         <Mic color="white" size={24} />
                     </div>
-                    SimpleWhisper
+                    CosmoWhisper
                 </Link>
 
                 {/* Links */}
@@ -47,7 +47,7 @@ export default function Navbar() {
                 </div>
 
                 {/* CTA */}
-                <a href="https://github.com/simplewhisper/download" className="btn-glass" style={{
+                <a href="https://github.com/cosmowhisper/download" className="btn-glass" style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',

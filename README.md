@@ -1,4 +1,4 @@
-# SimpleWhisper
+# CosmoWhisper
 
 A local, private, and fast simulated typing assistant using Groq/OpenAI Whisper API.
 

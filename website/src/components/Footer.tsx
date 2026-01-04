@@ -19,7 +19,7 @@ export default function Footer() {
 
                     {/* Brand */}
                     <div style={{ maxWidth: '300px' }}>
-                        <h3 style={{ fontSize: '1.5rem', marginBottom: '16px' }}>SimpleWhisper</h3>
+                        <h3 style={{ fontSize: '1.5rem', marginBottom: '16px' }}>CosmoWhisper</h3>
                         <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>
                             The open-source, private, and powerful voice dictation alternative for Windows.
                         </p>
@@ -45,7 +45,7 @@ export default function Footer() {
                             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', color: 'var(--text-secondary)' }}>
                                 <li><Link to="/faq" style={{ color: 'inherit', textDecoration: 'none' }}>Documentation & FAQ</Link></li>
                                 <li><Link to="/alternative" style={{ color: 'inherit', textDecoration: 'none' }}>Dragon Alternative</Link></li>
-                                <li><a href="https://github.com/simplewhisper" style={{ color: 'inherit', textDecoration: 'none' }}>GitHub Repo</a></li>
+                                <li><a href="https://github.com/cosmowhisper" style={{ color: 'inherit', textDecoration: 'none' }}>GitHub Repo</a></li>
                             </ul>
                         </div>
                         <div>
@@ -67,7 +67,7 @@ export default function Footer() {
                     color: 'var(--text-muted)',
                     fontSize: '0.9rem'
                 }}>
-                    © {new Date().getFullYear()} Antigravity for SimpleWhisper. All rights reserved.
+                    © {new Date().getFullYear()} Cosmo for CosmoWhisper. All rights reserved.
                 </div>
             </div>
         </footer>
