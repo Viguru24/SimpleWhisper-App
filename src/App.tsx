@@ -3,16 +3,13 @@ import { Mic, AlertCircle, Minus, X } from 'lucide-react'
 import './App.css'
 import FloatingWidget from './components/FloatingWidget';
 import Dashboard from './components/Dashboard';
-import BigRecorder from './components/BigRecorder';
 
 const DEFAULT_API_KEY = ''; // Default cleared. User must provide key in Settings -> AI Modes
 
 export default function App() {
-  const [currentView, setCurrentView] = useState('recorder')
   const [isRecording, setIsRecording] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [globalHotkey, setGlobalHotkey] = useState('F9')
-  const [lastTranscription, setLastTranscription] = useState<string | null>(null)
+
 
   const urlParams = new URLSearchParams(window.location.search);
   const mode = urlParams.get('view') || 'main';
@@ -62,14 +59,7 @@ export default function App() {
       setIsRecording(false)
     }
 
-    const handleComplete = (_: any, text: string) => {
-      // Logic for transcription complete if needed
-      if (text) setLastTranscription(text);
-    };
 
-    const handleHotkeyUpdate = (_: any, newKey: string) => {
-      setGlobalHotkey(newKey);
-    };
 
     try {
       const storedKey = localStorage.getItem('openai_api_key') || DEFAULT_API_KEY;
@@ -81,18 +71,16 @@ export default function App() {
         (window as any).ipcRenderer.on('toggle-recording', handleToggle);
         (window as any).ipcRenderer.on('recording-state', handleState);
         (window as any).ipcRenderer.on('transcription-error', handleError);
-        (window as any).ipcRenderer.on('transcription-complete', handleComplete);
+
       }
 
       // Fetch Config
       (window as any).ipcRenderer.invoke('get-config').then((data: any) => {
-        if (data && data.globalHotkey) {
-          setGlobalHotkey(data.globalHotkey);
-        }
+
       });
 
       // Listen for Hotkey Updates (e.g. from Dashboard)
-      (window as any).ipcRenderer.on('hotkey-updated', handleHotkeyUpdate);
+
     } catch (e: any) {
       remoteLog(`Setup Error: ${e.message}`);
     }
@@ -103,9 +91,9 @@ export default function App() {
           (window as any).ipcRenderer.off('toggle-recording', handleToggle);
           (window as any).ipcRenderer.off('recording-state', handleState);
           (window as any).ipcRenderer.off('transcription-error', handleError);
-          (window as any).ipcRenderer.off('transcription-complete', handleComplete);
+
         }
-        (window as any).ipcRenderer.off('hotkey-updated', handleHotkeyUpdate);
+
       } catch (e) { }
     }
   }, [])
@@ -162,10 +150,7 @@ export default function App() {
     }
   }
 
-  const toggleRecording = () => {
-    remoteLog('Triggering toggle via button click');
-    (window as any).ipcRenderer.send('request-toggle-recording')
-  }
+
 
   if (mode === 'widget') {
     return <FloatingWidget />
@@ -193,17 +178,7 @@ export default function App() {
       </div>
 
       <main className="content-wrapper">
-        {currentView === 'recorder' ? (
-          <BigRecorder
-            isRecording={isRecording}
-            toggleRecording={toggleRecording}
-            openSettings={() => setCurrentView('dashboard')}
-            globalHotkey={globalHotkey}
-            lastTranscription={lastTranscription || undefined}
-          />
-        ) : (
-          <Dashboard onBack={() => setCurrentView('recorder')} />
-        )}
+        <Dashboard />
 
         {error && (
           <div className="error-toast animate-fade-in">

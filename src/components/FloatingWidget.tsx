@@ -1,4 +1,4 @@
-import { Mic, Square, Settings, Loader2, GripHorizontal } from 'lucide-react';
+import { Mic, Settings, Loader2, GripVertical } from 'lucide-react';
 import '../App.css';
 import { useEffect, useRef, useState } from 'react';
 
@@ -242,51 +242,52 @@ export default function FloatingWidget() {
     }, [isProcessing]);
 
     // Dynamic style based on audio level
-    const dynamicShadow = isRecording
-        ? `0 0 0 ${4 + (audioLevel * 15)}px rgba(239, 68, 68, ${0.3 + (audioLevel * 0.4)})`
-        : 'none';
+
 
     return (
         // The wrapper itself is just for positioning/layout now
-        <div className={`widget-wrapper ${isRecording ? 'recording' : ''} ${isProcessing ? 'processing' : ''}`}>
-
-            {/* THE PILL: This creates the "Glass Capsule" with the buttons inside */}
+        <div className="widget-wrapper">
             <div
-                className="widget-pill"
-                title="Drag me"
-
+                className={`cosmo-capsule ${isRecording ? 'recording' : ''} ${isProcessing ? 'processing' : ''}`}
+                title={isProcessing ? "Processing..." : (isRecording ? "Click to Stop" : "Click to Record")}
             >
-                <GripHorizontal size={16} color="rgba(255,255,255,0.3)" style={{ cursor: 'grab' }} />
+                {/* Drag Handle */}
+                <div className="capsule-grip" title="Drag to move">
+                    <GripVertical size={18} color="rgba(255,255,255,0.7)" />
+                </div>
 
-                {/* Main Record Button */}
-                <div
-                    className={`widget-main-btn ${isProcessing ? 'btn-processing' : ''}`}
-                    onClick={handleClick}
-                    title={isProcessing ? "Processing..." : (isRecording ? "Click to Stop" : "Click to Record")}
-                    style={{
-                        cursor: isProcessing ? 'wait' : 'pointer',
-                        transform: isRecording ? `scale(${1 + (audioLevel * 0.2)})` : 'scale(1)',
-                        boxShadow: isRecording ? dynamicShadow : undefined,
-                        transition: 'transform 0.05s ease-out, box-shadow 0.05s ease-out' // Faster transition for audio responsiveness
-                    }}
-                >
+                {/* Content: Mic or Wave */}
+                <div className="capsule-content" onClick={handleClick}>
                     {isProcessing ? (
-                        <Loader2 size={24} color="white" className="animate-spin" />
+                        <Loader2 className="animate-spin" size={18} color="#3b82f6" />
+                    ) : isRecording ? (
+                        <div className="wave-container">
+                            {[0.6, 1.3, 0.9, 1.4, 0.7].map((mult, i) => (
+                                <div
+                                    key={i}
+                                    className="wave-bar"
+                                    style={{ height: Math.max(4, audioLevel * 35 * mult) }}
+                                />
+                            ))}
+                        </div>
                     ) : (
-                        isRecording ? <Square size={20} fill="#ef4444" color="#ef4444" /> : <Mic size={24} color="white" />
+                        <Mic size={18} color="#94a3b8" />
                     )}
                 </div>
 
-                {/* Settings as a side-car inside the pill */}
-                <div className="widget-controls">
-                    <button className="widget-small-btn" onClick={openMain} title="Open Settings">
-                        <Settings size={18} color="white" />
-                    </button>
+                {/* Settings Toggle */}
+                <div
+                    className="capsule-action"
+                    onClick={(e) => { e.stopPropagation(); openMain(); }}
+                    title="Open Dashboard"
+                >
+                    <Settings size={14} />
                 </div>
             </div>
 
+            {/* Minimal Error Toast */}
             {error && (
-                <div style={{ fontSize: '10px', color: '#f87171', marginTop: '4px', maxWidth: '140px', textAlign: 'center', background: 'rgba(0,0,0,0.8)', padding: '4px', borderRadius: '4px' }}>
+                <div style={{ position: 'absolute', top: '55px', fontSize: '10px', color: '#f87171', background: 'rgba(0,0,0,0.9)', padding: '4px 8px', borderRadius: '4px', whiteSpace: 'nowrap' }}>
                     {error}
                 </div>
             )}

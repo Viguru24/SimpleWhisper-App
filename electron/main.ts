@@ -26,6 +26,7 @@ const gotTheLock = app.requestSingleInstanceLock()
 
 if (!gotTheLock) {
   app.quit()
+  process.exit(0)
 } else {
   app.on('second-instance', (event, commandLine, workingDirectory) => {
     // Someone tried to run a second instance, we should focus our window.
@@ -215,9 +216,9 @@ function createMainWindow() {
 
   mainWindow.on('ready-to-show', () => {
     console.log('Main window ready to show');
-    mainWindow?.show();
-    mainWindow?.focus();
-    // mainWindow?.webContents.openDevTools(); 
+    // Main window stays hidden on startup - user opens it via widget gear button
+    // mainWindow?.show();
+    // mainWindow?.focus();
   });
 
   loadWithView(mainWindow, 'main')
@@ -339,6 +340,21 @@ function typeText(text: string) {
 
   console.log(`Inserting text via ${currentConfig.insertionMode || 'paste'}:`, text);
 
+  // Helper to send Enter key (for auto-submit)
+  const sendEnter = () => {
+    if (!currentConfig.autoSubmit) return;
+
+    setTimeout(() => {
+      console.log('>>> [MAIN] Auto-submit: Sending Enter key');
+      const enterScript = `Set wshShell = CreateObject("WScript.Shell")\nwshShell.SendKeys "{ENTER}"`;
+      const enterPath = path.join(os.tmpdir(), 'cosmo_enter.vbs');
+      fs.writeFileSync(enterPath, enterScript);
+      execFile('wscript.exe', [enterPath], (error) => {
+        if (error) console.error('Auto-submit error:', error);
+      });
+    }, 150); // Small delay to ensure text is pasted first
+  };
+
   if (currentConfig.insertionMode === 'type') {
     // --- DIRECT TYPING MODE (Keystroke Simulation - ULTRA FAST) ---
     // We write to a temporary VBScript file that includes the encoded text.
@@ -356,6 +372,7 @@ function typeText(text: string) {
       // We use wscript to avoid any console window flicker
       execFile('wscript.exe', [TYPE_SCRIPT_PATH], (error) => {
         if (error) console.error(`VBS Typing error: ${error}`);
+        sendEnter(); // Auto-submit after typing
       });
     } catch (e) {
       console.error('Failed to write type script:', e);
@@ -370,12 +387,14 @@ function typeText(text: string) {
       if (process.platform === 'darwin') {
         const script = `tell application "System Events" to keystroke "v" using command down`;
         execFile('osascript', ['-e', script]);
+        sendEnter();
       } else {
         execFile('cscript.exe', ['//Nologo', PASTE_SCRIPT_PATH], (error) => {
           if (error) {
             const psCommand = `$wshell = New-Object -ComObject WScript.Shell; $wshell.SendKeys('^v')`;
             execFile('powershell.exe', ['-Command', psCommand]);
           }
+          sendEnter(); // Auto-submit after pasting
         });
       }
     };

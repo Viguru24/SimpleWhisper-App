@@ -26,7 +26,8 @@
   justify-content: space-between;
   padding: 12px;
   z-index: 10;
-  -webkit-app-region: no-drag; /* Allow clicking/scrolling */
+  -webkit-app-region: no-drag;
+  /* Allow clicking/scrolling */
 }
 
 .sidebar-nav {
@@ -96,7 +97,8 @@
   flex: 1;
   overflow-y: auto;
   padding: 32px;
-  -webkit-app-region: no-drag; /* Allow scrolling */
+  -webkit-app-region: no-drag;
+  /* Allow scrolling */
 }
 
 .view-header {
@@ -674,100 +676,156 @@
   filter: blur(20px);
 }
 
-/* --- Floating Widget Redesign --- */
+/* --- Cosmo Capsule Widget --- */
 .widget-wrapper {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   width: 100%;
   height: 100%;
   -webkit-app-region: no-drag;
 }
 
-.widget-pill {
+.cosmo-capsule {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  background: rgba(15, 23, 42, 0.7);
-  backdrop-filter: blur(12px);
+  padding: 0 16px;
+  height: 48px;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 50px;
+  border-radius: 24px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  cursor: pointer;
+  overflow: hidden;
   -webkit-app-region: drag;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  /* Allow dragging by edges */
+  /* Glow effect */
 }
 
-.widget-main-btn {
-  width: 48px;
-  height: 48px;
+.cosmo-capsule:hover {
+  background: rgba(15, 23, 42, 0.95);
+  border-color: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+}
+
+.cosmo-capsule.recording {
+  border-color: rgba(239, 68, 68, 0.4);
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.2);
+}
+
+.cosmo-capsule.processing {
+  box-shadow: 0 0 20px rgba(255, 255, 255, 0.15);
+}
+
+/* Drag Handle (Left Grip) */
+.capsule-grip {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #ff4b2b, #ff416c);
-  /* THE LOVELY RED */
-  color: white;
-  border-radius: 50%;
-  box-shadow: 0 4px 15px rgba(255, 75, 43, 0.4);
-  cursor: pointer;
+  cursor: grab;
+  padding: 4px 2px;
+  border-radius: 4px;
+  transition: all 0.2s;
+  -webkit-app-region: drag;
+  /* This is the drag zone */
+}
+
+.capsule-grip:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.capsule-grip:active {
+  cursor: grabbing;
+}
+
+/* Center Content (Mic / Wave) */
+.capsule-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 60px;
+  height: 100%;
   -webkit-app-region: no-drag;
-  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  border: 2px solid rgba(255, 255, 255, 0.1);
+  /* Allow clicking */
 }
 
-.widget-main-btn:hover {
-  transform: scale(1.1);
-  box-shadow: 0 6px 20px rgba(255, 75, 43, 0.6);
+.wave-container {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
 }
 
-.widget-wrapper.recording .widget-main-btn {
-  background: linear-gradient(135deg, #ff416c, #ff4b2b);
-  animation: widgetPulse 1.5s infinite;
+.wave-bar {
+  width: 3px;
+  background: white;
+  border-radius: 2px;
+  min-height: 4px;
+  transition: height 0.05s ease;
+  /* Fast transition for audio response */
 }
 
-@keyframes widgetPulse {
+.cosmo-capsule.recording .wave-bar {
+  background: linear-gradient(to top, #ff6b6b, #ff8787);
+}
+
+/* Settings Icon (Right) */
+.capsule-action {
+  color: #64748b;
+  transition: color 0.2s;
+  padding: 4px;
+  border-radius: 50%;
+  -webkit-app-region: no-drag;
+  /* Allow clicking */
+}
+
+.capsule-action:hover {
+  color: white;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Animations */
+@keyframes pulseRed {
   0% {
-    box-shadow: 0 0 0 0 rgba(255, 75, 43, 0.7);
+    opacity: 1;
+    transform: scale(1);
   }
 
-  70% {
-    box-shadow: 0 0 0 15px rgba(255, 75, 43, 0);
+  50% {
+    opacity: 0.7;
+    transform: scale(1.2);
   }
 
   100% {
-    box-shadow: 0 0 0 0 rgba(255, 75, 43, 0);
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
-.widget-small-btn {
-  background: rgba(255, 255, 255, 0.05);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-  pointer-events: auto !important;
-  transition: all 0.2s;
+@keyframes pulseBlue {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.7;
+    transform: scale(1.2);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.widget-small-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  transform: rotate(45deg);
-}
-
-.recorder-footer .hint {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-/* AI Modes Grid */
+/* AI Modes Grid for Dashboard... (Existing) */
 .ai-modes-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
