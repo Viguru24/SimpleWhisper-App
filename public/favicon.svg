@@ -1,0 +1,7 @@
+<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <rect width="64" height="64" fill="#1e1e1e"/>
+  <!-- Simple microphone silhouette -->
+  <path d="M32 12 a8 8 0 0 1 8 8 v16 a8 8 0 0 1 -16 0 V20 a8 8 0 0 1 8 -8z" fill="#6d28d9"/>
+  <rect x="28" y="44" width="8" height="8" fill="#6d28d9"/>
+  <rect x="24" y="52" width="16" height="4" fill="#6d28d9"/>
+</svg>

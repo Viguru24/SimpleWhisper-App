@@ -1,0 +1,8 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <rect width="256" height="256" fill="#1e1e1e"/>
+  <!-- Purple sound wave -->
+  <path d="M30 180 C50 120, 90 120, 110 180 S170 240, 190 180" stroke="#6d28d9" stroke-width="12" fill="none"/>
+  <!-- Text -->
+  <text x="30" y="230" font-family="'Inter', sans-serif" font-size="36" fill="#ffffff">SimpleWhisper</text>
+</svg>

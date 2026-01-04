@@ -1,0 +1,584 @@
+import { RotateCw, Settings, LayoutDashboard, MessageSquarePlus, Activity, Volume2, Shield, X, Sparkles, Terminal, ArrowLeft, ChevronRight } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+interface AppStats {
+    totalTranscriptions: number;
+    totalWords: number;
+    totalCharacters: number;
+    timeSavedSeconds: number;
+}
+
+interface Replacement {
+    from: string;
+    to: string;
+}
+
+interface AppConfig {
+    globalHotkey: string;
+    repasteHotkey: string;
+    replacements: Replacement[];
+    language: string;
+    enableMouseActivation: boolean;
+    aiModes: {
+        answer: boolean;
+        write: boolean;
+        rewrite: boolean;
+        reply: boolean;
+        runCommand: boolean;
+    };
+    microphoneId: string;
+}
+
+interface Props {
+    onBack?: () => void;
+}
+
+export default function Dashboard({ onBack }: Props) {
+    const [config, setConfig] = useState<AppConfig>({
+        globalHotkey: 'F2',
+        repasteHotkey: '',
+        replacements: [],
+        language: 'en',
+        enableMouseActivation: false,
+        aiModes: {
+            answer: true,
+            write: true,
+            rewrite: true,
+            reply: true,
+            runCommand: true
+        },
+        microphoneId: "default"
+    });
+
+    const [stats, setStats] = useState<AppStats>({
+        totalTranscriptions: 0,
+        totalWords: 0,
+        totalCharacters: 0,
+        timeSavedSeconds: 0
+    });
+
+    const [activeTab, setActiveTab] = useState('general');
+    const [newRep, setNewRep] = useState({ from: '', to: '' });
+    const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+    const [isManualHotkey, setIsManualHotkey] = useState(false);
+    const [hotkeyStatus, setHotkeyStatus] = useState<{ status: string, message: string } | null>(null);
+    const [isDebugging, setIsDebugging] = useState(false);
+    const [debugLog, setDebugLog] = useState<string[]>([]);
+    const [isRecordingHotkey, setIsRecordingHotkey] = useState(false);
+
+    useEffect(() => {
+        const loadDevices = async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stream.getTracks().forEach(t => t.stop());
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                setAudioDevices(devices.filter(d => d.kind === 'audioinput'));
+            } catch (e) {
+                console.error("Failed to load audio devices", e);
+            }
+        };
+        loadDevices();
+    }, []);
+
+    useEffect(() => {
+        const ipc = (window as any).ipcRenderer;
+        ipc.invoke('get-stats').then((data: AppStats) => { if (data) setStats(data); });
+        ipc.invoke('get-config').then((data: AppConfig) => {
+            if (data) {
+                setConfig({
+                    globalHotkey: data.globalHotkey || 'F2',
+                    repasteHotkey: data.repasteHotkey || '',
+                    replacements: data.replacements || [],
+                    language: data.language || 'en',
+                    enableMouseActivation: !!data.enableMouseActivation,
+                    aiModes: data.aiModes || { answer: true, write: true, rewrite: true, reply: true, runCommand: true },
+                    microphoneId: data.microphoneId || "default"
+                });
+            }
+        });
+
+        const handleStatsUpdate = (_: any, data: AppStats) => setStats(data);
+        const handleHotkeyStatus = (_: any, status: any) => setHotkeyStatus(status);
+        const handleHotkeyUpdated = (_: any, key: string) => {
+            setConfig(prev => ({ ...prev, globalHotkey: key }));
+            setHotkeyStatus({ status: 'success', message: `Hotkey updated to ${key}` });
+            setIsRecordingHotkey(false);
+        };
+
+        const handleDebugKey = (_: any, data: any) => {
+            const timestamp = new Date().toLocaleTimeString();
+            const logLine = `[${timestamp}] KeyCode: ${data.keycode} | Raw: ${data.rawcode} | Modifiers: ${data.ctrl ? 'C' : ''}${data.shift ? 'S' : ''}${data.alt ? 'A' : ''}${data.meta ? 'M' : ''}`;
+            setDebugLog(prev => [logLine, ...prev].slice(0, 50));
+        };
+
+        ipc.on('stats-updated', handleStatsUpdate);
+        ipc.on('hotkey-status', handleHotkeyStatus);
+        ipc.on('hotkey-updated', handleHotkeyUpdated);
+        ipc.on('debug-key', handleDebugKey);
+
+        return () => {
+            ipc.off('stats-updated', handleStatsUpdate);
+            ipc.off('hotkey-status', handleHotkeyStatus);
+            ipc.off('hotkey-updated', handleHotkeyUpdated);
+            ipc.off('debug-key', handleDebugKey);
+        };
+    }, []);
+
+    const saveConfig = (newCfg: AppConfig) => {
+        setConfig(newCfg);
+        (window as any).ipcRenderer.send('save-full-config', newCfg);
+    };
+
+    const saveLanguage = (lang: string) => {
+        const newConfig = { ...config, language: lang };
+        setConfig(newConfig);
+        (window as any).ipcRenderer.send('set-language', lang);
+    };
+
+    const handleHotkeyKeyDown = (e: React.KeyboardEvent, field: 'globalHotkey' | 'repasteHotkey') => {
+        if (!isRecordingHotkey && !isManualHotkey) return;
+
+        if (isManualHotkey && field === 'globalHotkey') {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                setIsManualHotkey(false);
+                saveConfig(config);
+            }
+            return;
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        const key = e.key;
+        const code = e.code;
+
+        if (key === 'Control' || key === 'Shift' || key === 'Alt' || key === 'Meta') return;
+
+        const modifiers = [];
+        if (e.ctrlKey) modifiers.push('CommandOrControl');
+        if (e.altKey) modifiers.push('Alt');
+        if (e.metaKey) modifiers.push('Super');
+        const isShiftedChar = /^[!@#$%^&*()_+{}|:"<>?~]$/.test(key);
+        if (e.shiftKey && !isShiftedChar) modifiers.push('Shift');
+
+        const codeMap: Record<string, string> = {
+            'Comma': ',', 'Period': '.', 'Slash': '/', 'Semicolon': ';', 'Quote': "'",
+            'BracketLeft': '[', 'BracketRight': ']', 'Backslash': '\\', 'Backquote': '`',
+            'Minus': '-', 'Equal': '=', 'Space': 'Space',
+        };
+
+        let mainKey = '';
+        if (code.startsWith('Key')) mainKey = code.replace('Key', '');
+        else if (code.startsWith('Digit')) mainKey = code.replace('Digit', '');
+        else if (code.startsWith('F') && code.length <= 3) mainKey = code;
+        else if (codeMap[code]) mainKey = codeMap[code];
+        else mainKey = key.toUpperCase();
+
+        const newHotkey = [...new Set(modifiers), mainKey].join('+');
+        saveConfig({ ...config, [field]: newHotkey });
+        setIsRecordingHotkey(false);
+    };
+
+    const addReplacement = () => {
+        if (!newRep.from || !newRep.to) return;
+        const newReplacements = [...config.replacements, newRep];
+        setConfig({ ...config, replacements: newReplacements });
+        (window as any).ipcRenderer.send('set-replacements', newReplacements);
+        setNewRep({ from: '', to: '' });
+    };
+
+    const removeReplacement = (index: number) => {
+        const newReplacements = config.replacements.filter((_, i) => i !== index);
+        setConfig({ ...config, replacements: newReplacements });
+        (window as any).ipcRenderer.send('set-replacements', newReplacements);
+    };
+
+    const toggleAiMode = (mode: keyof AppConfig['aiModes']) => {
+        const newAiModes = { ...config.aiModes, [mode]: !config.aiModes[mode] };
+        saveConfig({ ...config, aiModes: newAiModes });
+    };
+
+    const toggleDebug = () => {
+        const ipc = (window as any).ipcRenderer;
+        if (isDebugging) {
+            ipc.send('stop-debug');
+            setIsDebugging(false);
+        } else {
+            ipc.send('start-debug');
+            setIsDebugging(true);
+            setDebugLog([]);
+        }
+    };
+
+    const SidebarItem = ({ id, label, icon: Icon }: any) => (
+        <motion.button
+            whileHover={{ x: 4 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => setActiveTab(id)}
+            className={`nav-item ${activeTab === id ? 'active' : ''}`}
+        >
+            <Icon size={18} />
+            <span>{label}</span>
+            {activeTab === id && (
+                <motion.div
+                    layoutId="activeTab"
+                    className="active-indicator"
+                />
+            )}
+        </motion.button>
+    );
+
+    return (
+        <div className="dashboard-root modern-layout">
+            <aside className="sidebar glass-effect">
+                <div className="sidebar-top">
+                    <button className="back-btn" onClick={onBack}>
+                        <ArrowLeft size={18} />
+                    </button>
+                    <div className="sidebar-nav">
+                        <SidebarItem id="general" label="Dashboard" icon={LayoutDashboard} />
+                        <SidebarItem id="hotkeys" label="Hotkeys" icon={Terminal} />
+                        <SidebarItem id="ai" label="AI Modes" icon={Sparkles} />
+                        <SidebarItem id="vocabulary" label="Vocabulary" icon={MessageSquarePlus} />
+                        <SidebarItem id="microphone" label="Microphone" icon={Volume2} />
+                        <SidebarItem id="preferences" label="Preferences" icon={Settings} />
+                    </div>
+                </div>
+
+                <div className="sidebar-bottom">
+                    <SidebarItem id="advanced" label="Advanced" icon={Shield} />
+                </div>
+            </aside>
+
+            <main className="dashboard-content">
+                <AnimatePresence mode="wait">
+                    <motion.div
+                        key={activeTab}
+                        initial={{ opacity: 0, x: 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -20 }}
+                        className="tab-content"
+                    >
+                        {activeTab === 'general' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">Productivity</h2>
+                                    <p className="view-subtitle">Your dictation efficiency at a glance.</p>
+                                </header>
+
+                                <div className="stats-grid">
+                                    <StatCard label="Total Words" value={stats.totalWords.toLocaleString()} icon={MessageSquarePlus} color="#3b82f6" />
+                                    <StatCard
+                                        label="Time Saved"
+                                        value={stats.timeSavedSeconds < 60
+                                            ? Math.round(stats.timeSavedSeconds) + 's'
+                                            : Math.round(stats.timeSavedSeconds / 60) + 'm'
+                                        }
+                                        icon={Activity}
+                                        color="#10b981"
+                                    />
+                                    <StatCard label="Transcriptions" value={stats.totalTranscriptions.toLocaleString()} icon={RotateCw} color="#8b5cf6" />
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'hotkeys' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">Trigger Control</h2>
+                                    <p className="view-subtitle">Configure how you activate SimpleWhisper.</p>
+                                </header>
+
+                                <div className="hotkey-section-premium">
+                                    <div className="hotkey-card main-trigger glass-effect">
+                                        <div className="card-info">
+                                            <div className="icon-wrap">
+                                                <Terminal size={24} />
+                                            </div>
+                                            <div>
+                                                <h3>Primary Hotkey</h3>
+                                                <p>This key triggers global recording across all apps.</p>
+                                            </div>
+                                        </div>
+
+                                        <div className={`hotkey-input-zone ${isRecordingHotkey ? 'recording' : ''}`}>
+                                            <input
+                                                type="text"
+                                                readOnly={!isManualHotkey}
+                                                value={config.globalHotkey}
+                                                onKeyDown={(e) => handleHotkeyKeyDown(e, 'globalHotkey')}
+                                                onChange={(e) => isManualHotkey && setConfig({ ...config, globalHotkey: e.target.value })}
+                                                placeholder={isRecordingHotkey ? "Waiting for key..." : "Press to set"}
+                                                onClick={() => !isManualHotkey && setIsRecordingHotkey(true)}
+                                                className="hotkey-display"
+                                            />
+                                            <div className="input-actions">
+                                                <button onClick={() => setIsManualHotkey(!isManualHotkey)} className="action-btn">
+                                                    {isManualHotkey ? "Save" : "Edit Code"}
+                                                </button>
+                                                {config.globalHotkey && (
+                                                    <button onClick={() => saveConfig({ ...config, globalHotkey: '' })} className="action-btn delete">
+                                                        <X size={14} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {hotkeyStatus && (
+                                            <motion.p
+                                                initial={{ opacity: 0 }}
+                                                animate={{ opacity: 1 }}
+                                                className={`status-msg ${hotkeyStatus.status}`}
+                                            >
+                                                {hotkeyStatus.status === 'success' ? '✓' : '⚠️'} {hotkeyStatus.message}
+                                            </motion.p>
+                                        )}
+                                    </div>
+
+                                    <div className="secondary-triggers grid-2">
+                                        <div className="trigger-card glass-effect">
+                                            <label className="toggle-label">
+                                                <div className="toggle-info">
+                                                    <span>Mouse Wheel Activation</span>
+                                                    <p>Click scroll wheel to record.</p>
+                                                </div>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={config.enableMouseActivation}
+                                                    onChange={(e) => saveConfig({ ...config, enableMouseActivation: e.target.checked })}
+                                                />
+                                                <div className="toggle-switch"></div>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'ai' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">Intelligence Modes</h2>
+                                    <p className="view-subtitle">Select which AI transformations are active.</p>
+                                </header>
+
+                                <div className="ai-modes-grid">
+                                    <AiModeCard
+                                        id="answer"
+                                        label="Answer Mode"
+                                        description="Ask questions directly to find information."
+                                        enabled={config.aiModes.answer}
+                                        onToggle={() => toggleAiMode('answer')}
+                                    />
+                                    <AiModeCard
+                                        id="write"
+                                        label="Write Mode"
+                                        description="Generate creative text and drafts."
+                                        enabled={config.aiModes.write}
+                                        onToggle={() => toggleAiMode('write')}
+                                    />
+                                    <AiModeCard
+                                        id="rewrite"
+                                        label="Rewrite Mode"
+                                        description="Professional polishing of your speech."
+                                        enabled={config.aiModes.rewrite}
+                                        onToggle={() => toggleAiMode('rewrite')}
+                                    />
+                                    <AiModeCard
+                                        id="reply"
+                                        label="Reply Mode"
+                                        description="Context-aware responses for emails."
+                                        enabled={config.aiModes.reply}
+                                        onToggle={() => toggleAiMode('reply')}
+                                    />
+                                    <AiModeCard
+                                        id="runCommand"
+                                        label="System Control"
+                                        description="Execute terminal commands with voice."
+                                        enabled={config.aiModes.runCommand}
+                                        onToggle={() => toggleAiMode('runCommand')}
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'vocabulary' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">Smart Replacements</h2>
+                                    <p className="view-subtitle">Teach SimpleWhisper your personal dictionary.</p>
+                                </header>
+
+                                <div className="vocab-builder glass-effect">
+                                    <div className="vocab-inputs">
+                                        <input
+                                            placeholder="When I say..."
+                                            value={newRep.from}
+                                            onChange={(e) => setNewRep({ ...newRep, from: e.target.value })}
+                                        />
+                                        <ChevronRight className="arrow" />
+                                        <input
+                                            placeholder="Type this..."
+                                            value={newRep.to}
+                                            onChange={(e) => setNewRep({ ...newRep, to: e.target.value })}
+                                        />
+                                        <button onClick={addReplacement} className="add-btn">Add</button>
+                                    </div>
+
+                                    <div className="vocab-list">
+                                        {config.replacements.map((rep, idx) => (
+                                            <motion.div
+                                                initial={{ opacity: 0, x: -10 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                key={idx}
+                                                className="vocab-item"
+                                            >
+                                                <span className="from">{rep.from}</span>
+                                                <ChevronRight size={14} className="sep" />
+                                                <span className="to">{rep.to}</span>
+                                                <button onClick={() => removeReplacement(idx)} className="del-btn"><X size={14} /></button>
+                                            </motion.div>
+                                        ))}
+                                        {config.replacements.length === 0 && (
+                                            <p className="empty-msg">Your custom dictionary is empty.</p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'microphone' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">Audio Input</h2>
+                                    <p className="view-subtitle">Manage your recording hardware.</p>
+                                </header>
+                                <div className="settings-section glass-effect">
+                                    <div className="input-group">
+                                        <label>Active Microphone</label>
+                                        <select
+                                            value={config.microphoneId}
+                                            onChange={(e) => saveConfig({ ...config, microphoneId: e.target.value })}
+                                            className="premium-select"
+                                        >
+                                            <option value="default">Default System Device</option>
+                                            {audioDevices.map(device => (
+                                                <option key={device.deviceId} value={device.deviceId}>
+                                                    {device.label || `Channel ${device.deviceId.slice(0, 5)}`}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'preferences' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">App Settings</h2>
+                                    <p className="view-subtitle">Language and behavioral preferences.</p>
+                                </header>
+                                <div className="settings-section glass-effect">
+                                    <div className="input-group">
+                                        <label>Dictation Language</label>
+                                        <select
+                                            value={config.language}
+                                            onChange={(e) => saveLanguage(e.target.value)}
+                                            className="premium-select"
+                                        >
+                                            <option value="en">English (US)</option>
+                                            <option value="en-GB">English (UK)</option>
+                                            <option value="es">Español</option>
+                                            <option value="fr">Français</option>
+                                            <option value="de">Deutsch</option>
+                                            <option value="it">Italiano</option>
+                                            <option value="pt">Português</option>
+                                            <option value="nl">Nederlands</option>
+                                            <option value="ja">日本語</option>
+                                            <option value="zh">中文</option>
+                                            <option value="ko">한국어</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'advanced' && (
+                            <div className="view-container">
+                                <header className="view-header">
+                                    <h2 className="view-title">System Debug</h2>
+                                    <p className="view-subtitle">Low-level input capture diagnosis.</p>
+                                </header>
+
+                                <div className="debug-box glass-effect">
+                                    <div className="debug-header">
+                                        <div className="flex-center gap-2">
+                                            <div className={`pulse-dot ${isDebugging ? 'active' : ''}`}></div>
+                                            <h3>Input Listener</h3>
+                                        </div>
+                                        <button
+                                            onClick={toggleDebug}
+                                            className={`debug-toggle ${isDebugging ? 'active' : ''}`}
+                                        >
+                                            {isDebugging ? "Stop Hook" : "Start Hook"}
+                                        </button>
+                                    </div>
+
+                                    <div className="terminal-log">
+                                        {debugLog.length === 0 ? (
+                                            <div className="terminal-placeholder">
+                                                <p>1. Toggle 'Start Hook'</p>
+                                                <p>2. Focus another application</p>
+                                                <p>3. Press any key to see its raw code</p>
+                                            </div>
+                                        ) : (
+                                            debugLog.map((line, i) => <div key={i} className="log-line">{line}</div>)
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </motion.div>
+                </AnimatePresence>
+            </main>
+        </div>
+    );
+}
+
+function StatCard({ label, value, icon: Icon, color }: any) {
+    return (
+        <motion.div
+            whileHover={{ y: -5 }}
+            className="stat-card glass-effect"
+        >
+            <div className="stat-icon-wrap" style={{ background: color + '20', color }}>
+                <Icon size={20} />
+            </div>
+            <div className="stat-content">
+                <span className="stat-label">{label}</span>
+                <span className="stat-value">{value}</span>
+            </div>
+        </motion.div>
+    );
+}
+
+function AiModeCard({ label, description, enabled, onToggle }: any) {
+    return (
+        <label className={`ai-mode-card glass-effect ${enabled ? 'enabled' : ''}`}>
+            <div className="mode-info">
+                <div className="flex-center gap-2">
+                    <Sparkles size={16} className="sparkle-icon" />
+                    <h4>{label}</h4>
+                </div>
+                <p>{description}</p>
+            </div>
+            <input type="checkbox" checked={enabled} onChange={onToggle} />
+            <div className="mode-toggle">
+                <div className="toggle-thumb"></div>
+            </div>
+        </label>
+    );
+}
