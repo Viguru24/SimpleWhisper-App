@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, Tray, Menu, nativeImage } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, screen, clipboard, Tray, Menu, nativeImage, dialog } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -27,7 +27,8 @@ let mainWindow: BrowserWindow | null = null
 let widgetWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let openai: OpenAI | null = null
-const PASTE_SCRIPT_PATH = path.join(os.tmpdir(), 'paste_script.vbs');
+const PASTE_SCRIPT_PATH = path.join(os.tmpdir(), 'simple_paste.vbs');
+const TYPE_SCRIPT_PATH = path.join(os.tmpdir(), 'simple_type.vbs');
 let lastToggleTime = 0;
 let hotkeyPressTime = 0; // Track when hotkey was pressed for PTT mode
 
@@ -37,15 +38,36 @@ const PTT_THRESHOLD = 400; // ms - if held longer than this, it's PTT mode
 
 
 
+
+// --- HELPER: Smart Toggle Dispatch ---
+// Prevents duplicate recording by only sending the command to ONE window
+function dispatchToggle(forceState?: boolean | string) {
+  if (widgetWindow && !widgetWindow.isDestroyed()) {
+    console.log(`[Dispatch] Sending toggle to WIDGET (Main Window skipped for audio)`);
+    widgetWindow.webContents.send('toggle-recording', forceState);
+  } else {
+    console.log(`[Dispatch] Sending toggle to MAIN WINDOW`);
+    mainWindow?.webContents.send('toggle-recording', forceState);
+  }
+}
+
 function debouncedToggle() {
   const now = Date.now();
   if (now - lastToggleTime > 500) { // 500ms debounce
     lastToggleTime = now;
     console.log('Debounced Toggle Triggered');
-    mainWindow?.webContents.send('toggle-recording');
-    widgetWindow?.webContents.send('toggle-recording');
+    dispatchToggle();
   }
 }
+
+
+
+
+
+
+
+
+
 
 // --- STATS HANDLING ---
 const STATS_FILE = path.join(app.getPath('userData'), 'stats.json');
@@ -206,7 +228,7 @@ function createWidgetWindow() {
     resizable: false, // Don't allow resizing
     hasShadow: false, // No shadow to avoid border issues
     skipTaskbar: true,
-    focusable: true, // MUST BE TRUE to allow button clicks to register reliably
+    focusable: false, // Prevent stealing focus (keeps caret in target app)
     webPreferences: {
       preload: path.join(MAIN_DIST, 'preload.mjs'),
     },
@@ -259,28 +281,57 @@ function createTray() {
 function typeText(text: string) {
   if (!text) return;
 
-  console.log('Inserting text:', text);
-  // 1. Copy to clipboard
-  clipboard.writeText(text)
+  console.log(`Inserting text via ${currentConfig.insertionMode || 'paste'}:`, text);
 
-  // 2. Paste based on OS
-  if (process.platform === 'darwin') {
-    // macOS: Use AppleScript to press Cmd+V
-    const script = `tell application "System Events" to keystroke "v" using command down`;
-    execFile('osascript', ['-e', script], (error) => {
-      if (error) console.error(`Mac Paste error: ${error}`);
-    });
+  if (currentConfig.insertionMode === 'type') {
+    // --- DIRECT TYPING MODE (Keystroke Simulation - ULTRA FAST) ---
+    // We write to a temporary VBScript file that includes the encoded text.
+    // This is much faster than PowerShell and avoids CLI escaping issues.
+
+    // VBScript SendKeys escaping for special chars
+    const escaped = text
+      .replace(/([+^%~(){}[\]])/g, '{$1}') // Wrap special chars in braces
+      .replace(/"/g, '""'); // Double up quotes for VBScript
+
+    const vbsContent = `Set wshShell = CreateObject("WScript.Shell")\nwshShell.SendKeys "${escaped}"`;
+
+    try {
+      fs.writeFileSync(TYPE_SCRIPT_PATH, vbsContent);
+      // We use wscript to avoid any console window flicker
+      execFile('wscript.exe', [TYPE_SCRIPT_PATH], (error) => {
+        if (error) console.error(`VBS Typing error: ${error}`);
+      });
+    } catch (e) {
+      console.error('Failed to write type script:', e);
+    }
   } else {
-    // Windows: Trigger Ctrl+V via VBScript or PowerShell
-    execFile('cscript', ['//Nologo', PASTE_SCRIPT_PATH], (error) => {
-      if (error) {
-        // Fallback to PowerShell
-        const psCommand = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^v')`;
-        execFile('powershell', ['-Command', psCommand], (psError) => {
-          if (psError) console.error(`PowerShell Paste error: ${psError}`);
+    // --- FAST PASTE MODE (Clipboard with Optional Restore) ---
+    const oldContent = currentConfig.restoreClipboard ? clipboard.readText() : null;
+
+    clipboard.writeText(text)
+
+    const triggerPaste = () => {
+      if (process.platform === 'darwin') {
+        const script = `tell application "System Events" to keystroke "v" using command down`;
+        execFile('osascript', ['-e', script]);
+      } else {
+        execFile('cscript.exe', ['//Nologo', PASTE_SCRIPT_PATH], (error) => {
+          if (error) {
+            const psCommand = `$wshell = New-Object -ComObject WScript.Shell; $wshell.SendKeys('^v')`;
+            execFile('powershell.exe', ['-Command', psCommand]);
+          }
         });
       }
-    });
+    };
+
+    triggerPaste();
+
+    // Restore old content after a delay if requested
+    if (oldContent !== null) {
+      setTimeout(() => {
+        clipboard.writeText(oldContent);
+      }, 500); // 500ms delay to ensure target app has finished pasting
+    }
   }
 }
 
@@ -299,7 +350,7 @@ app.on('window-all-closed', () => {
 
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
-    createWidgetWindow()
+    // createWidgetWindow() // Don't create two windows on activate, just main
     createMainWindow()
   }
 })
@@ -311,6 +362,7 @@ interface AppConfig {
   globalHotkey: string;
   repasteHotkey: string;
   replacements: Array<{ from: string; to: string }>;
+  customVocabulary: string[];
   language: string;
   enableMouseActivation: boolean;
   aiModes: {
@@ -321,22 +373,27 @@ interface AppConfig {
     runCommand: boolean;
   };
   microphoneId: string;
+  insertionMode: 'paste' | 'type';
+  restoreClipboard: boolean;
 }
 
 let currentConfig: AppConfig = {
-  globalHotkey: '#',
+  globalHotkey: 'F9',
   repasteHotkey: '',
   replacements: [],
+  customVocabulary: [],
   language: 'en',
   enableMouseActivation: false,
   aiModes: {
-    answer: true,
-    write: true,
-    rewrite: true,
-    reply: true,
-    runCommand: true
+    answer: false,
+    write: false,
+    rewrite: false,
+    reply: false,
+    runCommand: false
   },
-  microphoneId: "default"
+  microphoneId: "default",
+  insertionMode: 'paste',
+  restoreClipboard: true
 };
 
 function loadConfig() {
@@ -347,14 +404,26 @@ function loadConfig() {
       // Merge with default to ensure new fields exist
       currentConfig = { ...currentConfig, ...loaded };
 
+      // FORCE OVERRIDE AI MODES TO FALSE for safety if they were inadvertantly saved as true
+      // This ensures we start clean. User can re-enable in UI.
+      currentConfig.aiModes = {
+        answer: false,
+        write: false,
+        rewrite: false,
+        reply: false,
+        runCommand: false
+      };
+
+      console.log('>>> [MAIN] Configuration loaded. AI Modes forced to OFF for safety:', currentConfig.aiModes);
+
       // Fallback if hotkey got corrupted/empty
       if (!currentConfig.globalHotkey) {
         currentConfig.globalHotkey = '#';
       }
-      // AUTO-MIGRATE: If set to backslash, change to # (User Request)
-      if (currentConfig.globalHotkey === '\\') {
-        console.log('Migrating config: Backslash -> #');
-        currentConfig.globalHotkey = '#';
+      // AUTO-MIGRATE: If set to # or Backslash, force to F9 (User Request)
+      if (['#', '\\', ''].includes(currentConfig.globalHotkey)) {
+        console.log('Migrating config: Old/Bad Default -> F9');
+        currentConfig.globalHotkey = 'F9';
         saveConfig();
       }
     }
@@ -374,16 +443,71 @@ function saveConfig() {
 // Initial Load
 loadConfig();
 
+// --- IPC HANDLERS FOR SETTINGS (BACKUP/RESTORE) ---
+ipcMain.handle('export-settings', async () => {
+  if (!mainWindow) return false;
+
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Backup SimpleWhisper Settings',
+    defaultPath: path.join(app.getPath('documents'), 'simplewhisper-settings.json'),
+    filters: [{ name: 'JSON Files', extensions: ['json'] }]
+  });
+
+  if (!result.canceled && result.filePath) {
+    try {
+      fs.writeFileSync(result.filePath, JSON.stringify(currentConfig, null, 2));
+      return true;
+    } catch (e) {
+      console.error('Export failed:', e);
+      return false;
+    }
+  }
+  return false;
+});
+
+ipcMain.handle('import-settings', async () => {
+  if (!mainWindow) return null;
+
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Import SimpleWhisper Settings',
+    filters: [{ name: 'JSON Files', extensions: ['json'] }],
+    properties: ['openFile']
+  });
+
+  if (!result.canceled && result.filePaths.length > 0) {
+    try {
+      const data = fs.readFileSync(result.filePaths[0], 'utf-8');
+      const importedConfig = JSON.parse(data);
+
+      // Basic validity check
+      if (typeof importedConfig !== 'object') return null;
+
+      // Merge with current to ensure we don't break if schema changes
+      currentConfig = { ...currentConfig, ...importedConfig };
+
+      // Re-register hotkey if it changed
+      registerGlobalHotkey(currentConfig.globalHotkey);
+
+      saveConfig();
+      return currentConfig;
+    } catch (e) {
+      console.error('Import failed:', e);
+      return { error: 'Invalid file format' };
+    }
+  }
+  return null;
+});
+
 // Helper to register/update global hotkey
 function registerGlobalHotkey(key: string) {
   globalShortcut.unregisterAll(); // Clear old ones
 
   if (!key) return;
 
-  // SKIP registration for keys handled by AHK bridge to avoid conflicts
-  if (['#', '\\', 'Backslash', '`', '~'].includes(key)) {
-    console.log(`[Hotkey] Skipping Electron-level registration for '${key}' (handled by AHK bridge)`);
-    mainWindow?.webContents.send('hotkey-status', { status: 'success', message: `Hotkey '${key}' managed by AHK bridge.` });
+  // SKIP registration for F-Keys (Handled by uIOhook for PTT/debounce control)
+  if (key.match(/^F\d+$/)) {
+    console.log(`[Hotkey] Skipping Electron for '${key}' -> Using uIOhook PTT Logic`);
+    mainWindow?.webContents.send('hotkey-status', { status: 'success', message: `${key} active (PTT Mode)` });
     return;
   }
 
@@ -412,22 +536,27 @@ function registerGlobalHotkey(key: string) {
 }
 
 // Global Hook for Press-to-Talk and Hotkey Fallback
+// Global Hook for Press-to-Talk and Hotkey Fallback
 function setupGlobalHooks() {
   try {
     uIOhook.on('mousedown', (e: any) => {
       // Button 3 is Middle Click (Scroll Wheel Click)
       if (currentConfig.enableMouseActivation && e.button === 3) {
         console.log('[PTT] Mouse Down - Force Start');
-        mainWindow?.webContents.send('toggle-recording', true); // Force Start
-        widgetWindow?.webContents.send('toggle-recording', true);
+        dispatchToggle(true);
       }
     });
+
+    // Simple helper map for F-Keys (Moved to scope)
+    const F_KEYS: { [key: string]: number } = {
+      'F1': 59, 'F2': 60, 'F3': 61, 'F4': 62, 'F5': 63, 'F6': 64,
+      'F7': 65, 'F8': 66, 'F9': 67, 'F10': 68, 'F11': 87, 'F12': 88
+    };
 
     uIOhook.on('mouseup', (e: any) => {
       if (currentConfig.enableMouseActivation && e.button === 3) {
         console.log('[PTT] Mouse Up - Force Stop');
-        mainWindow?.webContents.send('toggle-recording', false); // Force Stop
-        widgetWindow?.webContents.send('toggle-recording', false);
+        dispatchToggle(false);
       }
     });
 
@@ -447,34 +576,49 @@ function setupGlobalHooks() {
         });
       }
 
-      // console.log(`[DEBUG] KeyDown Code: ${e.keycode} | Meta: ${e.metaKey} | Ctrl: ${e.ctrlKey} | Shift: ${e.shiftKey} | Alt: ${e.altKey}`);
+      // GENERIC HOTKEY HANDLER (uIOhook)
+      const targetKeycode = F_KEYS[currentConfig.globalHotkey] || -1;
 
-      // --- DIRECT BACKTICK/GRAVE KEY TRIGGER ---
-      // Removed from uIOhook to prevent conflicts with AHK bridge
-      // If AHK is handling it, we don't want uIOhook to also see it
+      // KEY DOWN
+      if (e.keycode === targetKeycode) {
+        console.log(`[Hotkey] ${currentConfig.globalHotkey} DOWN`);
 
-      // --- F8 FALLBACK ---
-      if (e.keycode === 66) {
-        console.log('[PTT] Fallback Key Detected! Triggering toggle.');
-        debouncedToggle();
+        // Prevent repeat triggers if already pressed
+        if (hotkeyPressTime > 0) return;
+
+        hotkeyPressTime = Date.now();
+        dispatchToggle('check-and-start');
         return;
       }
 
-
-      // --- KEY DETECTION REMOVED FROM UIOHOOK ---
-      // These keys are now handled by AHK to prevent typing and double-triggers.
-      // 106 is Copilot key, we keep this as it's rarely typed.
       if (e.keycode === 106) {
         console.log(`[PTT] Copilot Key DOWN`);
         hotkeyPressTime = Date.now();
-        mainWindow?.webContents.send('toggle-recording', 'check-and-start');
-        widgetWindow?.webContents.send('toggle-recording', 'check-and-start');
+        dispatchToggle('check-and-start');
         return;
       }
     });
 
     // KEYUP handler for PTT mode
     uIOhook.on('keyup', (e: any) => {
+      const targetKeycode = F_KEYS[currentConfig.globalHotkey] || -1;
+
+      // GENERIC KEY UP
+      if (e.keycode === targetKeycode) {
+        const holdDuration = Date.now() - hotkeyPressTime;
+        console.log(`[Hotkey] ${currentConfig.globalHotkey} UP - Duration: ${holdDuration}ms`);
+
+        if (holdDuration > PTT_THRESHOLD) {
+          console.log('[Hotkey] PTT Release - Stopping');
+          dispatchToggle(false);
+        } else {
+          console.log('[Hotkey] Quick Tap - Toggle');
+          dispatchToggle('quick-tap');
+        }
+        hotkeyPressTime = 0;
+        return;
+      }
+
       // Check for Copilot key release (keycode 106)
       if (e.keycode === 106) {
         const holdDuration = Date.now() - hotkeyPressTime;
@@ -482,12 +626,10 @@ function setupGlobalHooks() {
 
         if (holdDuration > PTT_THRESHOLD) {
           console.log('[PTT] PTT Mode - Stopping recording on release');
-          mainWindow?.webContents.send('toggle-recording', false);
-          widgetWindow?.webContents.send('toggle-recording', false);
+          dispatchToggle(false);
         } else {
           console.log('[PTT] Toggle Mode - Quick tap, widget decides');
-          mainWindow?.webContents.send('toggle-recording', 'quick-tap');
-          widgetWindow?.webContents.send('toggle-recording', 'quick-tap');
+          dispatchToggle('quick-tap');
         }
         hotkeyPressTime = 0;
         return;
@@ -502,12 +644,10 @@ function setupGlobalHooks() {
           console.log(`[PTT] Shift+3 UP - Hold duration: ${holdDuration}ms`);
           if (holdDuration > PTT_THRESHOLD) {
             console.log('[PTT] PTT Mode - Stopping on release');
-            mainWindow?.webContents.send('toggle-recording', false);
-            widgetWindow?.webContents.send('toggle-recording', false);
+            dispatchToggle(false);
           } else {
             console.log('[PTT] Toggle Mode - Quick tap');
-            mainWindow?.webContents.send('toggle-recording', 'quick-tap');
-            widgetWindow?.webContents.send('toggle-recording', 'quick-tap');
+            dispatchToggle('quick-tap');
           }
           hotkeyPressTime = 0;
           return;
@@ -524,13 +664,10 @@ function setupGlobalHooks() {
           if (holdDuration > PTT_THRESHOLD) {
             // PTT MODE: Held long enough, stop recording on release
             console.log('[PTT] PTT Mode - Stopping recording on release');
-            mainWindow?.webContents.send('toggle-recording', false);
-            widgetWindow?.webContents.send('toggle-recording', false);
+            dispatchToggle(false);
           } else {
-            // TOGGLE MODE: Quick tap - the widget handles this
-            console.log('[PTT] Toggle Mode - Quick tap, widget decides');
-            mainWindow?.webContents.send('toggle-recording', 'quick-tap');
-            widgetWindow?.webContents.send('toggle-recording', 'quick-tap');
+            console.log('[PTT] Toggle Mode - Quick tap');
+            dispatchToggle('quick-tap');
           }
           hotkeyPressTime = 0;
         }
@@ -618,12 +755,13 @@ function launchAHK() {
 
   if (fs.existsSync(ahkPath) && process.platform === 'win32') {
     console.log(`Launching ${isDev ? 'Dev' : 'Stable'} AHK bridge:`, ahkPath);
-    const { exec } = require('child_process');
+    // const { exec } = require('child_process');
     // Pass the Port and Type as params to AHK
-    const cmd = `cmd /c start "" "${ahkPath}" ${UDP_PORT} ${isDev ? 'DEV' : 'PROD'}`;
-    exec(cmd, (err: any) => {
-      if (err) console.error('Failed to launch AHK script:', err);
-    });
+    // const cmd = `cmd /c start "" "${ahkPath}" ${UDP_PORT} ${isDev ? 'DEV' : 'PROD'}`;
+    // exec(cmd, (err: any) => {
+    //   if (err) console.error('Failed to launch AHK script:', err);
+    // });
+    console.log('AHK Bridge disabled for now to prevent "Open With" dialogs on systems without AutoHotkey.');
   } else {
     console.error('AHK Script not found at:', ahkPath);
   }
@@ -647,16 +785,26 @@ function registerRepasteHotkey(key: string) {
   });
 }
 
+function escapeRegExp(string: string) {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function applyReplacements(text: string): string {
+  if (!currentConfig.replacements || currentConfig.replacements.length === 0) return text;
+
   let processed = text;
-  if (!currentConfig.replacements) return processed;
 
   currentConfig.replacements.forEach(r => {
     if (!r.from || !r.to) return;
-    // Creates a regex that matches the word with word boundaries, case insensitive
-    // e.g. "Kiat" -> "Kiaat"
+
     try {
-      const regex = new RegExp(`\\b${r.from}\\b`, 'gi');
+      const escapedFrom = escapeRegExp(r.from);
+      // Smart boundary: Only add \b if the edge is a word character
+      // This allows replacing ".Net" or "C++" correctly while avoiding "Category" -> "Dogegory" for "Cat"
+      const startBoundary = /^\w/.test(r.from) ? '\\b' : '';
+      const endBoundary = /\w$/.test(r.from) ? '\\b' : '';
+
+      const regex = new RegExp(`${startBoundary}${escapedFrom}${endBoundary}`, 'gi');
       processed = processed.replace(regex, r.to);
     } catch (e) {
       console.error('Invalid regex for replacement:', r.from);
@@ -676,17 +824,17 @@ async function processWithAI(input: string): Promise<string | null> {
   let systemPrompt = "";
   let model = "llama-3.3-70b-versatile"; // Current high quality model on Groq
 
-  if (modes.runCommand) {
-    systemPrompt = "You are a Windows PowerShell expert. Convert the user's natural language request into a valid PowerShell command. Output ONLY the code. Do not use Markdown code blocks. If the request is dangerous or unclear, return 'Write-Host \"Unsafe or Unclear Command\"'.";
-    // TODO: Actually EXECUTE the command? For now, we'll just paste it for safety.
-  } else if (modes.answer) {
-    systemPrompt = "You are a helpful, concise assistant. Answer the user's question directly. Do not flatter or ramble. output text only.";
+  if (modes.write) {
+    systemPrompt = "You are a professional writer. Expand the user's rough thoughts into a polished, well-structured paragraph or email. Output only the content.";
   } else if (modes.reply) {
     systemPrompt = "You are an expert communicator. Draft a professional and friendly reply to the text provided. Output only the reply.";
-  } else if (modes.write) {
-    systemPrompt = "You are a professional writer. Expand the user's rough thoughts into a polished, well-structured paragraph or email. Output only the content.";
   } else if (modes.rewrite) {
     systemPrompt = "You are an editor. Fix grammar, improve clarity, and make the text flow better. Do not change the meaning. Output ONLY the rewritten text.";
+  } else if (modes.answer) {
+    systemPrompt = "You are a helpful, concise assistant. Answer the user's question directly. Do not flatter or ramble. output text only.";
+  } else if (modes.runCommand) {
+    systemPrompt = "You are a Windows PowerShell expert. Convert the user's natural language request into a valid PowerShell command. Output ONLY the code. Do not use Markdown code blocks. If the request is dangerous or unclear, return 'Write-Host \"Unsafe or Unclear Command\"'.";
+    // TODO: Actually EXECUTE the command? For now, we'll just paste it for safety.
   } else {
     return null;
   }
@@ -725,11 +873,14 @@ app.whenReady().then(() => {
 
   // IPC: Set API Key
   ipcMain.on('set-api-key', (_, key: string) => {
+    const safeKey = (key || '').trim();
+    if (!safeKey) return;
+
     openai = new OpenAI({
-      apiKey: key,
+      apiKey: safeKey,
       baseURL: 'https://api.groq.com/openai/v1'
     })
-    console.log('Groq API Key set')
+    console.log(`Groq API Key set: ${safeKey.substring(0, 8)}...`)
   })
 
   // IPC: Remote Logger (to see renderer logs in terminal)
@@ -781,11 +932,19 @@ app.whenReady().then(() => {
       console.log('>>> [MAIN] Audio saved to temp file:', tempFilePath)
 
       console.log('>>> [MAIN] Starting Groq transcription...');
+
+      // Construct Context Prompt from "customVocabulary" + "Language Hint"
+      const basePrompt = currentConfig.language === 'en-GB' ? "British English, UK spelling" : "";
+      const vocabPrompt = (currentConfig.customVocabulary || []).join(", ");
+      const finalPrompt = [basePrompt, vocabPrompt].filter(Boolean).join(". ");
+
+      console.log('>>> [MAIN] Transcription Prompt:', finalPrompt);
+
       const transcription = await openai.audio.transcriptions.create({
         file: fs.createReadStream(tempFilePath),
         model: 'whisper-large-v3',
         language: (currentConfig.language || 'en').split('-')[0],
-        prompt: currentConfig.language === 'en-GB' ? "British English, UK spelling" : undefined
+        prompt: finalPrompt || undefined
       })
 
       let text = transcription.text.trim()
@@ -819,18 +978,23 @@ app.whenReady().then(() => {
         saveStats();
 
         // Notify renderer that we are done
-        mainWindow?.webContents.send('transcription-complete')
-        widgetWindow?.webContents.send('transcription-complete')
+        mainWindow?.webContents.send('transcription-complete', text)
+        widgetWindow?.webContents.send('transcription-complete', text)
       } else {
         console.warn('>>> [MAIN] Transcription returned EMPTY text.');
         // Even if empty, we are done processing
-        mainWindow?.webContents.send('transcription-complete')
-        widgetWindow?.webContents.send('transcription-complete')
+        mainWindow?.webContents.send('transcription-complete', '')
+        widgetWindow?.webContents.send('transcription-complete', '')
       }
 
     } catch (error: any) {
       console.error('>>> [MAIN] Error in audio-data handler:', error)
-      const msg = error.message || 'Unknown transcription error';
+      let msg = error.message || 'Unknown transcription error';
+
+      if (msg.includes('403') || msg.includes('Forbidden')) {
+        msg = 'Groq API Key Expired or Invalid. Please check settings.';
+      }
+
       mainWindow?.webContents.send('transcription-error', msg)
       widgetWindow?.webContents.send('transcription-error', msg)
     } finally {
@@ -862,6 +1026,12 @@ app.whenReady().then(() => {
   ipcMain.on('set-replacements', (_, replacements: Array<{ from: string; to: string }>) => {
     console.log('Updating replacements:', replacements);
     currentConfig.replacements = replacements;
+    saveConfig();
+  });
+
+  ipcMain.on('set-custom-vocabulary', (_, vocab: string[]) => {
+    console.log('Updating custom vocabulary:', vocab);
+    currentConfig.customVocabulary = vocab;
     saveConfig();
   });
 

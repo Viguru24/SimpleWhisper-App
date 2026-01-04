@@ -5,13 +5,14 @@ import FloatingWidget from './components/FloatingWidget';
 import Dashboard from './components/Dashboard';
 import BigRecorder from './components/BigRecorder';
 
-const DEFAULT_API_KEY = ''; // Users should provide their own API key in settings
+const DEFAULT_API_KEY = ''; // Default cleared. User must provide key in Settings -> AI Modes
 
 export default function App() {
   const [currentView, setCurrentView] = useState('recorder')
   const [isRecording, setIsRecording] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [globalHotkey, setGlobalHotkey] = useState('F2')
+  const [lastTranscription, setLastTranscription] = useState<string | null>(null)
 
   const urlParams = new URLSearchParams(window.location.search);
   const mode = urlParams.get('view') || 'main';
@@ -52,8 +53,9 @@ export default function App() {
       setIsRecording(false)
     }
 
-    const handleComplete = () => {
+    const handleComplete = (_: any, text: string) => {
       // Logic for transcription complete if needed
+      if (text) setLastTranscription(text);
     };
 
     const handleHotkeyUpdate = (_: any, newKey: string) => {
@@ -187,6 +189,7 @@ export default function App() {
             toggleRecording={toggleRecording}
             openSettings={() => setCurrentView('dashboard')}
             globalHotkey={globalHotkey}
+            lastTranscription={lastTranscription || undefined}
           />
         ) : (
           <Dashboard onBack={() => setCurrentView('recorder')} />

@@ -6,9 +6,10 @@ interface Props {
     toggleRecording: () => void;
     openSettings: () => void;
     globalHotkey?: string;
+    lastTranscription?: string;
 }
 
-export default function BigRecorder({ isRecording, toggleRecording, openSettings, globalHotkey = '#' }: Props) {
+export default function BigRecorder({ isRecording, toggleRecording, openSettings, globalHotkey = '#', lastTranscription }: Props) {
     return (
         <div className="big-recorder-root">
             <div className="recorder-overlay" />
@@ -78,6 +79,17 @@ export default function BigRecorder({ isRecording, toggleRecording, openSettings
                             : `Press ${globalHotkey} or click the mic to start.`}
                     </p>
                 </div>
+
+                {lastTranscription && !isRecording && (
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="last-transcription"
+                    >
+                        <p>"{lastTranscription}"</p>
+                        <span className="caption">Copied to clipboard</span>
+                    </motion.div>
+                )}
             </div>
 
             <footer className="recorder-footer animate-fade-in">

@@ -37,6 +37,7 @@ body {
 /* Allow interaction with elements */
 button,
 input,
+textarea,
 select,
 a,
 .clickable {

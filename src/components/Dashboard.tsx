@@ -1,4 +1,4 @@
-import { RotateCw, Settings, LayoutDashboard, MessageSquarePlus, Activity, Volume2, Shield, X, Sparkles, Terminal, ArrowLeft, ChevronRight } from 'lucide-react';
+import { RotateCw, Settings, LayoutDashboard, MessageSquarePlus, Activity, Volume2, Shield, X, Sparkles, Terminal, ArrowLeft, ChevronRight, Key, Download, Upload, CheckCircle2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -18,6 +18,7 @@ interface AppConfig {
     globalHotkey: string;
     repasteHotkey: string;
     replacements: Replacement[];
+    customVocabulary: string[];
     language: string;
     enableMouseActivation: boolean;
     aiModes: {
@@ -28,6 +29,8 @@ interface AppConfig {
         runCommand: boolean;
     };
     microphoneId: string;
+    insertionMode: 'paste' | 'type';
+    restoreClipboard: boolean;
 }
 
 interface Props {
@@ -36,19 +39,22 @@ interface Props {
 
 export default function Dashboard({ onBack }: Props) {
     const [config, setConfig] = useState<AppConfig>({
-        globalHotkey: 'F2',
+        globalHotkey: 'F9',
         repasteHotkey: '',
         replacements: [],
+        customVocabulary: [],
         language: 'en',
         enableMouseActivation: false,
         aiModes: {
-            answer: true,
-            write: true,
-            rewrite: true,
-            reply: true,
-            runCommand: true
+            answer: false,
+            write: false,
+            rewrite: false,
+            reply: false,
+            runCommand: false
         },
-        microphoneId: "default"
+        microphoneId: "default",
+        insertionMode: 'paste',
+        restoreClipboard: true
     });
 
     const [stats, setStats] = useState<AppStats>({
@@ -60,12 +66,41 @@ export default function Dashboard({ onBack }: Props) {
 
     const [activeTab, setActiveTab] = useState('general');
     const [newRep, setNewRep] = useState({ from: '', to: '' });
+    const [vocabInput, setVocabInput] = useState("");
+
+    useEffect(() => {
+        setVocabInput(config.customVocabulary.join(', '));
+    }, [config.customVocabulary]);
     const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
     const [isManualHotkey, setIsManualHotkey] = useState(false);
     const [hotkeyStatus, setHotkeyStatus] = useState<{ status: string, message: string } | null>(null);
     const [isDebugging, setIsDebugging] = useState(false);
     const [debugLog, setDebugLog] = useState<string[]>([]);
     const [isRecordingHotkey, setIsRecordingHotkey] = useState(false);
+    const [apiKey, setApiKey] = useState('');
+    const [backupStatus, setBackupStatus] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+
+    const handleExport = async () => {
+        const success = await (window as any).ipcRenderer.invoke('export-settings');
+        if (success) {
+            setBackupStatus({ type: 'success', message: 'Settings exported successfully!' });
+            setTimeout(() => setBackupStatus(null), 3000);
+        }
+    };
+
+    const handleImport = async () => {
+        const newConfig = await (window as any).ipcRenderer.invoke('import-settings');
+        if (newConfig) {
+            if (newConfig.error) {
+                setBackupStatus({ type: 'error', message: 'Import failed: ' + newConfig.error });
+            } else {
+                setConfig(newConfig);
+                setBackupStatus({ type: 'success', message: 'Settings imported successfully!' });
+                setVocabInput(newConfig.customVocabulary.join(', '));
+            }
+            setTimeout(() => setBackupStatus(null), 3000);
+        }
+    };
 
     useEffect(() => {
         const loadDevices = async () => {
@@ -79,6 +114,7 @@ export default function Dashboard({ onBack }: Props) {
             }
         };
         loadDevices();
+        setApiKey(localStorage.getItem('openai_api_key') || '');
     }, []);
 
     useEffect(() => {
@@ -90,10 +126,13 @@ export default function Dashboard({ onBack }: Props) {
                     globalHotkey: data.globalHotkey || 'F2',
                     repasteHotkey: data.repasteHotkey || '',
                     replacements: data.replacements || [],
+                    customVocabulary: data.customVocabulary || [],
                     language: data.language || 'en',
                     enableMouseActivation: !!data.enableMouseActivation,
                     aiModes: data.aiModes || { answer: true, write: true, rewrite: true, reply: true, runCommand: true },
-                    microphoneId: data.microphoneId || "default"
+                    microphoneId: data.microphoneId || "default",
+                    insertionMode: data.insertionMode || 'paste',
+                    restoreClipboard: data.restoreClipboard !== undefined ? data.restoreClipboard : true
                 });
             }
         });
@@ -137,6 +176,7 @@ export default function Dashboard({ onBack }: Props) {
     };
 
     const handleHotkeyKeyDown = (e: React.KeyboardEvent, field: 'globalHotkey' | 'repasteHotkey') => {
+        console.log("Hotkey KeyDown:", e.key, e.code);
         if (!isRecordingHotkey && !isManualHotkey) return;
 
         if (isManualHotkey && field === 'globalHotkey') {
@@ -210,6 +250,13 @@ export default function Dashboard({ onBack }: Props) {
             setIsDebugging(true);
             setDebugLog([]);
         }
+    };
+
+    const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const newKey = e.target.value;
+        setApiKey(newKey);
+        localStorage.setItem('openai_api_key', newKey);
+        (window as any).ipcRenderer.send('set-api-key', newKey);
     };
 
     const SidebarItem = ({ id, label, icon: Icon }: any) => (
@@ -307,12 +354,17 @@ export default function Dashboard({ onBack }: Props) {
                                             <input
                                                 type="text"
                                                 readOnly={!isManualHotkey}
-                                                value={config.globalHotkey}
+                                                value={isRecordingHotkey ? "Listening... (Press Key)" : config.globalHotkey}
                                                 onKeyDown={(e) => handleHotkeyKeyDown(e, 'globalHotkey')}
                                                 onChange={(e) => isManualHotkey && setConfig({ ...config, globalHotkey: e.target.value })}
-                                                placeholder={isRecordingHotkey ? "Waiting for key..." : "Press to set"}
-                                                onClick={() => !isManualHotkey && setIsRecordingHotkey(true)}
-                                                className="hotkey-display"
+                                                placeholder="Click to set hotkey"
+                                                onClick={(e) => {
+                                                    if (!isManualHotkey) {
+                                                        setIsRecordingHotkey(true);
+                                                        e.currentTarget.focus();
+                                                    }
+                                                }}
+                                                className={`hotkey-display ${isRecordingHotkey ? 'recording-active' : ''}`}
                                             />
                                             <div className="input-actions">
                                                 <button onClick={() => setIsManualHotkey(!isManualHotkey)} className="action-btn">
@@ -364,6 +416,33 @@ export default function Dashboard({ onBack }: Props) {
                                     <p className="view-subtitle">Select which AI transformations are active.</p>
                                 </header>
 
+                                <div className="settings-section glass-effect" style={{ marginBottom: '1.5rem', padding: '1.5rem' }}>
+                                    <div className="input-group">
+                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                                            <Key size={16} />
+                                            <span>Groq API Key</span>
+                                        </label>
+                                        <input
+                                            type="password"
+                                            value={apiKey}
+                                            onChange={handleApiKeyChange}
+                                            placeholder="Enter Groq API Key (gsk_...)"
+                                            style={{
+                                                width: '100%',
+                                                padding: '0.75rem',
+                                                borderRadius: '8px',
+                                                border: '1px solid var(--border-color)',
+                                                background: 'var(--bg-secondary)',
+                                                color: 'var(--text-primary)',
+                                                outline: 'none'
+                                            }}
+                                        />
+                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.5rem' }}>
+                                            Required for transcription. Leave empty to use built-in default.
+                                        </p>
+                                    </div>
+                                </div>
+
                                 <div className="ai-modes-grid">
                                     <AiModeCard
                                         id="answer"
@@ -407,43 +486,92 @@ export default function Dashboard({ onBack }: Props) {
                         {activeTab === 'vocabulary' && (
                             <div className="view-container">
                                 <header className="view-header">
-                                    <h2 className="view-title">Smart Replacements</h2>
-                                    <p className="view-subtitle">Teach SimpleWhisper your personal dictionary.</p>
+                                    <h2 className="view-title">Personal Dictionary</h2>
+                                    <p className="view-subtitle">Teach SimpleWhisper your names and specific terminology.</p>
                                 </header>
 
-                                <div className="vocab-builder glass-effect">
-                                    <div className="vocab-inputs">
-                                        <input
-                                            placeholder="When I say..."
-                                            value={newRep.from}
-                                            onChange={(e) => setNewRep({ ...newRep, from: e.target.value })}
+                                <div className="vocab-sections-wrapper">
+                                    {/* TRANSCRIPTION HINTS SECTION */}
+                                    <div className="settings-section glass-effect" style={{ marginBottom: '1.5rem', padding: '1.5rem' }}>
+                                        <div className="section-info" style={{ marginBottom: '1rem' }}>
+                                            <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', color: 'var(--text-primary)' }}>Transcription Hints</h3>
+                                            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                                                List names, acronyms, or brands that are frequently mistranscribed. Separate them with commas.
+                                            </p>
+                                        </div>
+                                        <textarea
+                                            placeholder="Example: Louis, SimpleWhisper, Groq, NVIDIA..."
+                                            value={vocabInput}
+                                            onChange={(e) => setVocabInput(e.target.value)}
+                                            onBlur={() => {
+                                                const words = vocabInput.split(',')
+                                                    .map(w => w.trim())
+                                                    .filter(w => w.length > 0);
+                                                const newConfig = { ...config, customVocabulary: words };
+                                                setConfig(newConfig);
+                                                (window as any).ipcRenderer.send('set-custom-vocabulary', words);
+                                            }}
+                                            style={{
+                                                width: '100%',
+                                                minHeight: '120px',
+                                                padding: '1rem',
+                                                borderRadius: '12px',
+                                                border: '1px solid var(--glass-border)',
+                                                background: 'rgba(0, 0, 0, 0.3)',
+                                                color: 'var(--text-primary)',
+                                                outline: 'none',
+                                                fontSize: '0.95rem',
+                                                resize: 'vertical',
+                                                fontFamily: 'inherit',
+                                                lineHeight: '1.5',
+                                                transition: 'all 0.2s'
+                                            }}
+                                            className="vocab-textarea-focus"
                                         />
-                                        <ChevronRight className="arrow" />
-                                        <input
-                                            placeholder="Type this..."
-                                            value={newRep.to}
-                                            onChange={(e) => setNewRep({ ...newRep, to: e.target.value })}
-                                        />
-                                        <button onClick={addReplacement} className="add-btn">Add</button>
                                     </div>
 
-                                    <div className="vocab-list">
-                                        {config.replacements.map((rep, idx) => (
-                                            <motion.div
-                                                initial={{ opacity: 0, x: -10 }}
-                                                animate={{ opacity: 1, x: 0 }}
-                                                key={idx}
-                                                className="vocab-item"
-                                            >
-                                                <span className="from">{rep.from}</span>
-                                                <ChevronRight size={14} className="sep" />
-                                                <span className="to">{rep.to}</span>
-                                                <button onClick={() => removeReplacement(idx)} className="del-btn"><X size={14} /></button>
-                                            </motion.div>
-                                        ))}
-                                        {config.replacements.length === 0 && (
-                                            <p className="empty-msg">Your custom dictionary is empty.</p>
-                                        )}
+                                    {/* SMART REPLACEMENTS SECTION */}
+                                    <div className="section-info" style={{ marginBottom: '1rem', marginTop: '2rem' }}>
+                                        <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', color: 'var(--text-primary)' }}>Instant Corrections</h3>
+                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                                            Force specific words to always be changed to something else after transcription.
+                                        </p>
+                                    </div>
+
+                                    <div className="vocab-builder glass-effect">
+                                        <div className="vocab-inputs">
+                                            <input
+                                                placeholder="When I say..."
+                                                value={newRep.from}
+                                                onChange={(e) => setNewRep({ ...newRep, from: e.target.value })}
+                                            />
+                                            <ChevronRight className="arrow" />
+                                            <input
+                                                placeholder="Type this..."
+                                                value={newRep.to}
+                                                onChange={(e) => setNewRep({ ...newRep, to: e.target.value })}
+                                            />
+                                            <button onClick={addReplacement} className="add-btn">Add</button>
+                                        </div>
+
+                                        <div className="vocab-list">
+                                            {config.replacements.map((rep, idx) => (
+                                                <motion.div
+                                                    initial={{ opacity: 0, x: -10 }}
+                                                    animate={{ opacity: 1, x: 0 }}
+                                                    key={idx}
+                                                    className="vocab-item"
+                                                >
+                                                    <span className="from">{rep.from}</span>
+                                                    <ChevronRight size={14} className="sep" />
+                                                    <span className="to">{rep.to}</span>
+                                                    <button onClick={() => removeReplacement(idx)} className="del-btn"><X size={14} /></button>
+                                                </motion.div>
+                                            ))}
+                                            {config.replacements.length === 0 && (
+                                                <p className="empty-msg">No active corrections.</p>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -483,11 +611,104 @@ export default function Dashboard({ onBack }: Props) {
                                 </header>
                                 <div className="settings-section glass-effect">
                                     <div className="input-group">
+                                        <label>Insertion Method</label>
+                                        <div className="insertion-mode-options" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.5rem' }}>
+                                            <button
+                                                className={`mode-opt glass-effect ${config.insertionMode === 'paste' ? 'active' : ''}`}
+                                                onClick={() => saveConfig({ ...config, insertionMode: 'paste' })}
+                                                style={{
+                                                    padding: '1rem',
+                                                    borderRadius: '12px',
+                                                    border: config.insertionMode === 'paste' ? '2px solid #3b82f6' : '1px solid var(--border-color)',
+                                                    background: config.insertionMode === 'paste' ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-secondary)',
+                                                    cursor: 'pointer',
+                                                    textAlign: 'left',
+                                                    transition: 'all 0.2s ease'
+                                                }}
+                                            >
+                                                <div style={{ fontWeight: 600, marginBottom: '0.25rem', color: 'var(--text-primary)' }}>Fast Paste (Default)</div>
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Uses clipboard. Instant, but might clash with clipboard managers.</div>
+                                            </button>
+                                            <button
+                                                className={`mode-opt glass-effect ${config.insertionMode === 'type' ? 'active' : ''}`}
+                                                onClick={() => saveConfig({ ...config, insertionMode: 'type' })}
+                                                style={{
+                                                    padding: '1rem',
+                                                    borderRadius: '12px',
+                                                    border: config.insertionMode === 'type' ? '2px solid #3b82f6' : '1px solid var(--border-color)',
+                                                    background: config.insertionMode === 'type' ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-secondary)',
+                                                    cursor: 'pointer',
+                                                    textAlign: 'left',
+                                                    transition: 'all 0.2s ease'
+                                                }}
+                                            >
+                                                <div style={{ fontWeight: 600, marginBottom: '0.25rem', color: 'var(--text-primary)' }}>Direct Typing</div>
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Simulates keyboard. Doesn't touch clipboard, but is slower for long text.</div>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {config.insertionMode === 'paste' && (
+                                        <div className="input-group" style={{ marginTop: '1.5rem' }}>
+                                            <label className="toggle-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-secondary)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+                                                <div className="toggle-info">
+                                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Restore Clipboard Content</span>
+                                                    <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>Automatically put back your old copied text after a voice paste.</p>
+                                                </div>
+                                                <div style={{ position: 'relative' }}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={config.restoreClipboard}
+                                                        onChange={(e) => saveConfig({ ...config, restoreClipboard: e.target.checked })}
+                                                        style={{ display: 'none' }}
+                                                        id="restore-clip-toggle"
+                                                    />
+                                                    <label
+                                                        htmlFor="restore-clip-toggle"
+                                                        className={`toggle-switch ${config.restoreClipboard ? 'active' : ''}`}
+                                                        style={{
+                                                            width: '44px',
+                                                            height: '24px',
+                                                            background: config.restoreClipboard ? '#3b82f6' : '#334155',
+                                                            borderRadius: '12px',
+                                                            display: 'block',
+                                                            cursor: 'pointer',
+                                                            transition: 'all 0.2s ease',
+                                                            position: 'relative'
+                                                        }}
+                                                    >
+                                                        <div style={{
+                                                            width: '18px',
+                                                            height: '18px',
+                                                            background: 'white',
+                                                            borderRadius: '50%',
+                                                            position: 'absolute',
+                                                            top: '3px',
+                                                            left: config.restoreClipboard ? '23px' : '3px',
+                                                            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                                                        }}></div>
+                                                    </label>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    )}
+
+                                    <div className="input-group" style={{ marginTop: '2rem' }}>
                                         <label>Dictation Language</label>
                                         <select
                                             value={config.language}
                                             onChange={(e) => saveLanguage(e.target.value)}
                                             className="premium-select"
+                                            style={{
+                                                width: '100%',
+                                                padding: '0.75rem',
+                                                borderRadius: '8px',
+                                                border: '1px solid var(--border-color)',
+                                                background: 'var(--bg-secondary)',
+                                                color: 'var(--text-primary)',
+                                                marginTop: '0.5rem',
+                                                outline: 'none'
+                                            }}
                                         >
                                             <option value="en">English (US)</option>
                                             <option value="en-GB">English (UK)</option>
@@ -538,6 +759,85 @@ export default function Dashboard({ onBack }: Props) {
                                             debugLog.map((line, i) => <div key={i} className="log-line">{line}</div>)
                                         )}
                                     </div>
+                                </div>
+
+                                <div className="settings-section glass-effect" style={{ marginTop: '2rem', padding: '1.5rem' }}>
+                                    <div className="section-info" style={{ marginBottom: '1.5rem' }}>
+                                        <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', color: 'var(--text-primary)' }}>Backup & Portability</h3>
+                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                                            Save your entire configuration to a file or restore it from a backup.
+                                        </p>
+                                    </div>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                        <button
+                                            onClick={handleExport}
+                                            className="action-btn glass-effect"
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '0.75rem',
+                                                padding: '1rem',
+                                                borderRadius: '12px',
+                                                border: '1px solid var(--glass-border)',
+                                                background: 'rgba(59, 130, 246, 0.1)',
+                                                color: 'white',
+                                                cursor: 'pointer',
+                                                transition: 'all 0.2s',
+                                                fontSize: '0.9rem',
+                                                fontWeight: 600
+                                            }}
+                                        >
+                                            <Download size={18} />
+                                            Export All Settings
+                                        </button>
+
+                                        <button
+                                            onClick={handleImport}
+                                            className="action-btn glass-effect"
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '0.75rem',
+                                                padding: '1rem',
+                                                borderRadius: '12px',
+                                                border: '1px solid var(--glass-border)',
+                                                background: 'rgba(139, 92, 246, 0.1)',
+                                                color: 'white',
+                                                cursor: 'pointer',
+                                                transition: 'all 0.2s',
+                                                fontSize: '0.9rem',
+                                                fontWeight: 600
+                                            }}
+                                        >
+                                            <Upload size={18} />
+                                            Import Backup
+                                        </button>
+                                    </div>
+
+                                    {backupStatus && (
+                                        <motion.div
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            style={{
+                                                marginTop: '1rem',
+                                                padding: '0.75rem',
+                                                borderRadius: '8px',
+                                                background: backupStatus.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                                                color: backupStatus.type === 'success' ? '#10b981' : '#ef4444',
+                                                fontSize: '0.85rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.5rem',
+                                                border: `1px solid ${backupStatus.type === 'success' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`
+                                            }}
+                                        >
+                                            <CheckCircle2 size={16} />
+                                            {backupStatus.message}
+                                        </motion.div>
+                                    )}
                                 </div>
                             </div>
                         )}

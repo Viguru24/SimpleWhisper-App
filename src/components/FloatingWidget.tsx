@@ -12,6 +12,12 @@ export default function FloatingWidget() {
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
 
+    // AUDIO VISUALIZATION STATE
+    const [audioLevel, setAudioLevel] = useState(0);
+    const analyserRef = useRef<AnalyserNode | null>(null);
+    const audioContextRef = useRef<AudioContext | null>(null);
+    const animationFrameRef = useRef<number | null>(null);
+
     const openMain = () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (window as any).ipcRenderer.send('open-main-window');
@@ -47,6 +53,34 @@ export default function FloatingWidget() {
             mediaRecorderRef.current = mediaRecorder;
             chunksRef.current = [];
 
+            // --- AUDIO VISUALIZER SETUP ---
+            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            audioContextRef.current = audioCtx;
+            const analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 256;
+            const source = audioCtx.createMediaStreamSource(stream);
+            source.connect(analyser);
+            analyserRef.current = analyser;
+
+            const updateVolume = () => {
+                const dataArray = new Uint8Array(analyser.frequencyBinCount);
+                analyser.getByteFrequencyData(dataArray);
+
+                // Calculate average volume
+                let sum = 0;
+                for (let i = 0; i < dataArray.length; i++) {
+                    sum += dataArray[i];
+                }
+                const average = sum / dataArray.length;
+                // Normalize to roughly 0-1 scale (approximate max is 255 but usually lower)
+                const normalized = Math.min(average / 100, 1);
+
+                setAudioLevel(normalized);
+                animationFrameRef.current = requestAnimationFrame(updateVolume);
+            };
+            updateVolume();
+            // -----------------------------
+
             mediaRecorder.ondataavailable = (e) => {
                 if (e.data.size > 0) chunksRef.current.push(e.data);
             };
@@ -54,6 +88,12 @@ export default function FloatingWidget() {
             mediaRecorder.onstop = async () => {
                 console.log('[Widget] Stopped. Processing...');
                 setIsProcessing(true);
+
+                // Cleanup Audio Context
+                if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+                if (audioContextRef.current) audioContextRef.current.close();
+                setAudioLevel(0);
+
                 const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
                 const buffer = await blob.arrayBuffer();
                 (window as any).ipcRenderer.send('audio-data', buffer);
@@ -165,6 +205,11 @@ export default function FloatingWidget() {
         }
     }, [isRecording, isProcessing]);
 
+    // Dynamic style based on audio level
+    const dynamicShadow = isRecording
+        ? `0 0 0 ${4 + (audioLevel * 15)}px rgba(239, 68, 68, ${0.3 + (audioLevel * 0.4)})`
+        : 'none';
+
     return (
         // The wrapper itself is just for positioning/layout now
         <div className={`widget-wrapper ${isRecording ? 'recording' : ''} ${isProcessing ? 'processing' : ''}`}>
@@ -182,7 +227,12 @@ export default function FloatingWidget() {
                     className={`widget-main-btn ${isProcessing ? 'btn-processing' : ''}`}
                     onClick={handleClick}
                     title={isProcessing ? "Processing..." : (isRecording ? "Click to Stop" : "Click to Record")}
-                    style={{ cursor: isProcessing ? 'wait' : 'pointer' }}
+                    style={{
+                        cursor: isProcessing ? 'wait' : 'pointer',
+                        transform: isRecording ? `scale(${1 + (audioLevel * 0.2)})` : 'scale(1)',
+                        boxShadow: isRecording ? dynamicShadow : undefined,
+                        transition: 'transform 0.05s ease-out, box-shadow 0.05s ease-out' // Faster transition for audio responsiveness
+                    }}
                 >
                     {isProcessing ? (
                         <Loader2 size={24} color="white" className="animate-spin" />
