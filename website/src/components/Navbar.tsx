@@ -39,7 +39,7 @@ export default function Navbar() {
                 {/* Links */}
                 <div style={{ display: 'flex', gap: '32px', color: 'var(--text-secondary)', fontWeight: 500 }}>
                     <Link to="/" style={{ color: 'inherit', textDecoration: 'none', transition: 'color 0.2s' }}>Home</Link>
-                    <Link to="/features" style={{ color: 'inherit', textDecoration: 'none', transition: 'color 0.2s' }}>AI Modes</Link>
+                    <Link to="/features" style={{ color: 'inherit', textDecoration: 'none', transition: 'color 0.2s' }}>Smart Commands</Link>
                     <Link to="/use-cases" style={{ color: 'inherit', textDecoration: 'none', transition: 'color 0.2s' }}>Use Cases</Link>
                     <Link to="/faq" style={{ color: 'inherit', textDecoration: 'none', transition: 'color 0.2s' }}>FAQ</Link>
                     <Link to="/pricing" style={{ color: 'inherit', textDecoration: 'none', transition: 'color 0.2s' }}>Pricing</Link>
@@ -47,7 +47,7 @@ export default function Navbar() {
                 </div>
 
                 {/* CTA */}
-                <a href="https://github.com/cosmowhisper/download" className="btn-glass" style={{
+                <Link to="/contact" className="btn-glass" style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
@@ -55,8 +55,8 @@ export default function Navbar() {
                     padding: '10px 24px'
                 }}>
                     <Download size={18} />
-                    Download
-                </a>
+                    Get CosmoWhisper
+                </Link>
             </div>
         </nav>
     );

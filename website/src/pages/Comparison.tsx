@@ -9,7 +9,7 @@ const comparison = [
     { feature: "Pricing", whisper: "$5 - $30 / mo", dragon: "$500+ Perpetual / High Sub" },
     { feature: "Hardware Requirements", whisper: "Lightweight (Any PC)", dragon: "High (Specific Specs)" },
     { feature: "Training Needed", whisper: "Zero (Native Accuracy)", dragon: "Voice Profile Training" },
-    { feature: "Open Source Core", whisper: <Check color="var(--accent-primary)" />, dragon: <X color="#ef4444" /> }
+    { feature: "Privacy-First Core", whisper: <Check color="var(--accent-primary)" />, dragon: <X color="#ef4444" /> }
 ];
 
 export default function DragonAlternative() {
@@ -23,7 +23,7 @@ export default function DragonAlternative() {
                     <div style={{ textAlign: 'center', marginBottom: '80px' }}>
                         <h1 style={{ fontSize: '3.5rem', marginBottom: '24px' }}>The Modern Alternative to <span className="text-gradient">Dragon</span></h1>
                         <p style={{ color: 'var(--text-secondary)', fontSize: '1.2rem', maxWidth: '800px', margin: '0 auto' }}>
-                            Built for the 21st century. SimpleWhisper combines world-class transcription with the power of modern LLMs.
+                            Built for the 21st century. CosmoWhisper combines world-class transcription with the power of modern LLMs.
                         </p>
                     </div>
 
@@ -32,7 +32,7 @@ export default function DragonAlternative() {
                             <thead>
                                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
                                     <th style={{ padding: '24px', fontSize: '1.2rem' }}>Feature</th>
-                                    <th style={{ padding: '24px', fontSize: '1.2rem', color: 'var(--accent-primary)' }}>SimpleWhisper</th>
+                                    <th style={{ padding: '24px', fontSize: '1.2rem', color: 'var(--accent-primary)' }}>CosmoWhisper</th>
                                     <th style={{ padding: '24px', fontSize: '1.2rem', color: 'var(--text-muted)' }}>Dragon NaturallySpeaking</th>
                                 </tr>
                             </thead>
@@ -53,14 +53,14 @@ export default function DragonAlternative() {
                             <Zap size={32} color="var(--accent-primary)" style={{ marginBottom: '20px' }} />
                             <h3>No Voice Training</h3>
                             <p style={{ color: 'var(--text-secondary)', marginTop: '12px' }}>
-                                Start dictating immediately. SimpleWhisper understands any accent and technical jargon out of the box. No 30-minute reading sessions required.
+                                Start dictating immediately. CosmoWhisper understands any accent and technical jargon out of the box. No 30-minute reading sessions required.
                             </p>
                         </div>
                         <div className="glass-panel" style={{ padding: '40px' }}>
                             <Sparkles size={32} color="var(--accent-primary)" style={{ marginBottom: '20px' }} />
                             <h3>Integrated AI</h3>
                             <p style={{ color: 'var(--text-secondary)', marginTop: '12px' }}>
-                                Dragon converts sound to text. SimpleWhisper converts intent to action. Rewrite, reply, and research directly with your voice.
+                                Dragon converts sound to text. CosmoWhisper converts intent to action. Rewrite, reply, and research directly with your voice.
                             </p>
                         </div>
                         <div className="glass-panel" style={{ padding: '40px' }}>

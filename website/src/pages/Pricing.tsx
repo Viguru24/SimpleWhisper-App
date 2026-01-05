@@ -1,5 +1,7 @@
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import SEO from '../components/SEO';
+import TrustBar from '../components/TrustBar';
 import { motion } from 'framer-motion';
 import { Check, Zap, Shield, HeartPulse, User } from 'lucide-react';
 
@@ -69,7 +71,13 @@ const plans = [
 export default function Pricing() {
     return (
         <div className="app-container">
+            <SEO
+                title="Pricing Plans"
+                description="Choose the perfect CosmoWhisper plan for your needs. From free casual use to professional and specialized medical tiers with unlimited transcription."
+                keywords="cosmowhisper pricing, ai dictation cost, unlimited voice transcription, medical dictation pricing"
+            />
             <Navbar />
+            <TrustBar />
 
             <main style={{ paddingTop: '120px', paddingBottom: '100px' }}>
                 <div className="container">
@@ -87,7 +95,7 @@ export default function Pricing() {
                         gap: '24px',
                         alignItems: 'stretch'
                     }}>
-                        {plans.map((plan, i) => (
+                        {plans.map((plan: any, i: number) => (
                             <motion.div
                                 key={i}
                                 initial={{ opacity: 0, y: 20 }}
@@ -150,7 +158,7 @@ export default function Pricing() {
 
                                 <div style={{ flex: 1, marginBottom: '40px' }}>
                                     <ul style={{ listStyle: 'none', display: 'grid', gap: '12px' }}>
-                                        {plan.features.map((feat, j) => (
+                                        {plan.features.map((feat: string, j: number) => (
                                             <li key={j} style={{ display: 'flex', gap: '12px', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                                                 <Check size={18} color="var(--accent-primary)" style={{ flexShrink: 0 }} />
                                                 {feat}

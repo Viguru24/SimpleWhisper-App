@@ -21,7 +21,7 @@ export default function Footer() {
                     <div style={{ maxWidth: '300px' }}>
                         <h3 style={{ fontSize: '1.5rem', marginBottom: '16px' }}>CosmoWhisper</h3>
                         <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>
-                            The open-source, private, and powerful voice dictation alternative for Windows.
+                            The private, secure, and powerful voice dictation alternative for Windows.
                         </p>
                         <div style={{ display: 'flex', gap: '16px', marginTop: '24px' }}>
                             <Github size={20} color="var(--text-muted)" style={{ cursor: 'pointer' }} />
@@ -45,13 +45,14 @@ export default function Footer() {
                             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', color: 'var(--text-secondary)' }}>
                                 <li><Link to="/faq" style={{ color: 'inherit', textDecoration: 'none' }}>Documentation & FAQ</Link></li>
                                 <li><Link to="/alternative" style={{ color: 'inherit', textDecoration: 'none' }}>Dragon Alternative</Link></li>
-                                <li><a href="https://github.com/cosmowhisper" style={{ color: 'inherit', textDecoration: 'none' }}>GitHub Repo</a></li>
+                                <li><Link to="/contact" style={{ color: 'inherit', textDecoration: 'none' }}>Contact for Access</Link></li>
                             </ul>
                         </div>
                         <div>
                             <h4 style={{ marginBottom: '20px', color: 'white' }}>Company</h4>
                             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', color: 'var(--text-secondary)' }}>
                                 <li><Link to="/contact" style={{ color: 'inherit', textDecoration: 'none' }}>Contact Us</Link></li>
+                                <li><Link to="/security" style={{ color: 'inherit', textDecoration: 'none' }}>Security & Compliance</Link></li>
                                 <li><Link to="/privacy" style={{ color: 'inherit', textDecoration: 'none' }}>Privacy Policy</Link></li>
                                 <li><Link to="/terms" style={{ color: 'inherit', textDecoration: 'none' }}>Terms of Service</Link></li>
                             </ul>

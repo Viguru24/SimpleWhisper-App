@@ -126,23 +126,33 @@ export default function Hero() {
                     style={{
                         marginTop: '80px',
                         width: '100%',
-                        maxWidth: '1000px',
-                        aspectRatio: '16/9',
-                        background: 'rgba(15, 23, 42, 0.4)',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: '24px',
-                        boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
-                        backdropFilter: 'blur(10px)',
+                        maxWidth: '900px',
                         position: 'relative',
-                        overflow: 'hidden',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center'
+                        justifyContent: 'center',
+                        boxShadow: '0 40px 100px rgba(0,0,0,0.8), 0 0 80px rgba(59, 130, 246, 0.15)',
+                        borderRadius: '24px',
                     }}
                 >
-                    {/* Simulation of the UI Inside */}
-                    <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at center, rgba(59, 130, 246, 0.15), transparent 70%)' }}></div>
-                    <h3 style={{ color: 'var(--text-muted)', fontWeight: 400 }}>[ App Interface Mockup / 3D Visual ]</h3>
+                    <img
+                        src="/mockup.png"
+                        alt="CosmoWhisper AI Interface"
+                        style={{
+                            width: '100%',
+                            height: 'auto',
+                            borderRadius: '24px',
+                            display: 'block',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                        }}
+                    />
+                    <div style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'radial-gradient(circle at center, rgba(59, 130, 246, 0.05), transparent 80%)',
+                        pointerEvents: 'none',
+                        borderRadius: '24px',
+                    }}></div>
                 </motion.div>
 
             </div>

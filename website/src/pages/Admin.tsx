@@ -7,13 +7,9 @@ import {
     Activity,
     Users,
     Shield,
-    Terminal,
-    Sparkles,
     Bell,
     Search,
     Power,
-    ArrowUpRight,
-    Mic,
     MoreHorizontal
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
@@ -66,7 +62,7 @@ const AdminDashboard = () => {
                     <header className="admin-header">
                         <div className="header-title">
                             <p>Command Center</p>
-                            <h1>SimpleWhisper Dashboard</h1>
+                            <h1>CosmoWhisper Dashboard</h1>
                         </div>
 
                         <div className="header-actions">

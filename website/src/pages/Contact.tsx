@@ -24,7 +24,7 @@ export default function Contact() {
                             <p style={{ color: 'var(--text-muted)', marginTop: '8px', marginBottom: '24px' }}>
                                 For technical issues or billing inquiries.
                             </p>
-                            <a href="mailto:support@simplewhisper.com" style={{ color: 'white', textDecoration: 'none', fontWeight: 600 }}>support@simplewhisper.com</a>
+                            <a href="mailto:support@cosmowhisper.com" style={{ color: 'white', textDecoration: 'none', fontWeight: 600 }}>support@cosmowhisper.com</a>
                         </div>
                         <div className="glass-panel" style={{ padding: '40px' }}>
                             <MessageCircle size={32} color="var(--accent-primary)" style={{ marginBottom: '16px' }} />
@@ -32,7 +32,7 @@ export default function Contact() {
                             <p style={{ color: 'var(--text-muted)', marginTop: '8px', marginBottom: '24px' }}>
                                 Custom solutions for large teams.
                             </p>
-                            <a href="mailto:sales@simplewhisper.com" style={{ color: 'white', textDecoration: 'none', fontWeight: 600 }}>sales@simplewhisper.com</a>
+                            <a href="mailto:sales@cosmowhisper.com" style={{ color: 'white', textDecoration: 'none', fontWeight: 600 }}>sales@cosmowhisper.com</a>
                         </div>
                     </div>
 

@@ -17,7 +17,7 @@ const features = [
     {
         icon: <Cpu size={32} color="#8b5cf6" />,
         title: "AI Powered",
-        desc: "Rewrite emails, summarize text, or generate code using built-in GPT-4o integration.",
+        desc: "Rewrite emails, answer questions, or generate code using built-in Llama 3.3 and Groq integration.",
         colSpan: 1
     },
     {

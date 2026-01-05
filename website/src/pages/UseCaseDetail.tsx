@@ -2,7 +2,10 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { motion } from 'framer-motion';
 import { useParams, Link } from 'react-router-dom';
-import { Code, Stethoscope, Scale, Briefcase, Camera, GraduationCap, CheckCircle } from 'lucide-react';
+import {
+    Code, Stethoscope, Scale, Briefcase, Camera,
+    GraduationCap, CheckCircle, MessageSquare, User
+} from 'lucide-react';
 
 const useCaseData: Record<string, any> = {
     developers: {
@@ -73,7 +76,7 @@ const useCaseData: Record<string, any> = {
     writers: {
         icon: <GraduationCap size={48} />,
         title: "CosmoWhisper for Writers & Students",
-        color: "#6b7280",
+        color: "#06b6d4",
         subtitle: "Write your next masterpiece by speaking it.",
         heroDesc: "The bridge between thought and text. Writers find it indispensable for capturing creative flow without the physical strain of typing.",
         benefits: [
@@ -82,8 +85,36 @@ const useCaseData: Record<string, any> = {
             "Fix writer's block by speaking naturally",
             "Easy organization of research notes"
         ]
+    },
+    support: {
+        icon: <MessageSquare size={48} />,
+        title: "CosmoWhisper for Customer Support",
+        color: "#f43f5e",
+        subtitle: "Rapid-fire support with a personal touch.",
+        heroDesc: "Support teams handle hundreds of queries daily. CosmoWhisper helps you respond to tickets faster while using AI to ensure every response is professional and helpful.",
+        benefits: [
+            "Draft tickets 4x faster than typing",
+            "Use 'Reply Mode' for instant email drafts",
+            "Maintain a consistent brand voice with AI",
+            "Reduce wrist strain during long shifts"
+        ]
+    },
+    accessibility: {
+        icon: <User size={48} />,
+        title: "CosmoWhisper for Accessibility",
+        color: "#6366f1",
+        subtitle: "The bridge between voice and action.",
+        heroDesc: "For users with limited mobility or RSI, CosmoWhisper isn't just a tool—it's an essential interface. Command your system and navigate the web using only your voice.",
+        benefits: [
+            "Complete PC control via 'Open' commands",
+            "Effortless typing without physical strain",
+            "Web Pilot for hands-free browsing",
+            "Custom vocabulary for specialized needs"
+        ]
     }
 };
+
+import SEO from '../components/SEO';
 
 export default function UseCaseDetail() {
     const { slug } = useParams();
@@ -91,6 +122,11 @@ export default function UseCaseDetail() {
 
     return (
         <div className="app-container">
+            <SEO
+                title={data.title}
+                description={data.heroDesc}
+                keywords={`${slug}, ai dictation for ${slug}, voice to text for professionals`}
+            />
             <Navbar />
 
             <main style={{ paddingTop: '120px', paddingBottom: '100px' }}>

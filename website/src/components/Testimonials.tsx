@@ -12,7 +12,7 @@ const testimonials = [
         role: "Physician"
     },
     {
-        quote: "I used to struggle with expensive upgrades. WhisperTyping is simple, lightweight, and saves me hours.",
+        quote: "I used to struggle with expensive upgrades. CosmoWhisper is simple, lightweight, and saves me hours.",
         author: "James L.",
         role: "Legal Consultant"
     },
@@ -27,7 +27,7 @@ const testimonials = [
         role: "Senior Engineer"
     },
     {
-        quote: "After 20 years of typing, my wrists were giving out. WhisperTyping gave me my career back.",
+        quote: "After 20 years of typing, my wrists were giving out. CosmoWhisper gave me my career back.",
         author: "Robert T.",
         role: "Writer"
     }

@@ -1,7 +1,7 @@
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { motion } from 'framer-motion';
-import { Code, Stethoscope, Scale, Briefcase, Camera, GraduationCap, ArrowRight } from 'lucide-react';
+import { Code, Stethoscope, Scale, Briefcase, Camera, GraduationCap, ArrowRight, MessageSquare, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const useCases = [
@@ -43,15 +43,36 @@ const useCases = [
     {
         icon: <GraduationCap size={32} />,
         title: "Students & Writers",
-        color: "#6b7280",
+        color: "#06b6d4",
         desc: "Dictate essays, research notes, and creative pieces. Focus on your ideas, not your typing speed.",
         path: "/use-cases/writers"
+    },
+    {
+        icon: <MessageSquare size={32} />,
+        title: "Customer Support",
+        color: "#f43f5e",
+        desc: "Response to support tickets and customer queries with lightning speed. Use AI to draft perfect replies.",
+        path: "/use-cases/support"
+    },
+    {
+        icon: <User size={32} />,
+        title: "Accessibility",
+        color: "#6366f1",
+        desc: "Empower users with limited mobility or RSI. Complete control over text and system via voice.",
+        path: "/use-cases/accessibility"
     }
 ];
+
+import SEO from '../components/SEO';
 
 export default function UseCases() {
     return (
         <div className="app-container">
+            <SEO
+                title="Use Cases & Industries"
+                description="Discover how CosmoWhisper transforms workflows for medical professionals, legal experts, software developers, and more. Specialized AI dictation for every industry."
+                keywords="medical dictation, legal voice to text, developer voice commands, accessibility tools, productivity use cases"
+            />
             <Navbar />
 
             <main style={{ paddingTop: '120px', paddingBottom: '100px' }}>

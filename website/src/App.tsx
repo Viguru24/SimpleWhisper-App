@@ -1,6 +1,6 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Home from './pages/Home';
-import AiModes from './pages/AiModes';
+import SmartCommands from './pages/SmartCommands';
 import Pricing from './pages/Pricing';
 import UseCases from './pages/UseCases';
 import DragonAlternative from './pages/Comparison';
@@ -18,7 +18,7 @@ function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/features" element={<AiModes />} />
+        <Route path="/features" element={<SmartCommands />} />
         <Route path="/pricing" element={<Pricing />} />
         <Route path="/use-cases" element={<UseCases />} />
         <Route path="/use-cases/:slug" element={<UseCaseDetail />} />
@@ -27,10 +27,13 @@ function App() {
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsConditions />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/security" element={<Security />} />
         <Route path="/admin" element={<AdminDashboard />} />
       </Routes>
     </Router>
   )
 }
+
+import Security from './pages/Security';
 
 export default App
